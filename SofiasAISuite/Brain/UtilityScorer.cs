@@ -316,12 +316,23 @@ namespace SofiasAISuite.Brain
             bool heroicAllowed = enemies.Count >= minHeroicEnemies || HasBossEnemy(enemies);
 
             var candidates = new List<AbilityData>();
+            var seenGuids = new HashSet<string>();
+
+            // 1. Equipped active weapon set abilities (Primary & Secondary hand attacks)
+            var activeSet = unit.Body?.CurrentHandsEquipmentSet;
+            AddWeaponAbilities(activeSet?.PrimaryHand?.MaybeWeapon, candidates, seenGuids, usedAbilityGuids);
+            AddWeaponAbilities(activeSet?.SecondaryHand?.MaybeWeapon, candidates, seenGuids, usedAbilityGuids);
+
+            // 2. Character abilities (Psyker powers, Heroic Acts, melee/ranged skills, etc. — excluding non-weapon items)
             if (unit.Abilities?.Enumerable != null)
             {
                 foreach (Ability ab in unit.Abilities.Enumerable)
                 {
                     AbilityData? data = ab?.Data;
-                    if (IsUsableInTurn(data, usedAbilityGuids) && data!.SourceItem == null)
+                    if (IsUsableInTurn(data, usedAbilityGuids)
+                        && (data!.SourceItem == null || data.SourceItem is ItemEntityWeapon)
+                        && data.Blueprint != null
+                        && seenGuids.Add(data.Blueprint.AssetGuid))
                     {
                         candidates.Add(data);
                     }
@@ -500,8 +511,43 @@ namespace SofiasAISuite.Brain
             return best;
         }
 
+        private static void AddWeaponAbilities(
+            ItemEntityWeapon? weapon,
+            List<AbilityData> candidates,
+            HashSet<string> seenGuids,
+            HashSet<string> usedAbilityGuids)
+        {
+            if (weapon?.Abilities == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < weapon.Abilities.Count; i++)
+            {
+                AbilityData? data = weapon.Abilities[i]?.Data;
+                if (IsUsableInTurn(data, usedAbilityGuids) && data!.Blueprint != null && seenGuids.Add(data.Blueprint.AssetGuid))
+                {
+                    candidates.Add(data);
+                }
+            }
+        }
+
         public static AbilityData? FindReloadAbility(BaseUnitEntity unit)
         {
+            var activeSet = unit.Body?.CurrentHandsEquipmentSet;
+            var primary = activeSet?.PrimaryHand?.MaybeWeapon;
+            if (primary?.Abilities != null)
+            {
+                for (int i = 0; i < primary.Abilities.Count; i++)
+                {
+                    AbilityData? d = primary.Abilities[i]?.Data;
+                    if (d != null && d.IsAvailable && IsReloadAbility(d))
+                    {
+                        return d;
+                    }
+                }
+            }
+
             if (unit.Abilities?.Enumerable == null)
             {
                 return null;
