@@ -195,24 +195,4 @@ namespace SofiasAISuite.Exploration
             }
         }
     }
-
-    [HarmonyPatch(typeof(SelectionManagerBase), nameof(SelectionManagerBase.SelectUnit))]
-    internal static class SelectionManagerBase_SelectUnit_Patch
-    {
-        [HarmonyPostfix]
-        private static void Postfix(UnitEntityView unit)
-        {
-            try
-            {
-                if (unit?.Data is BaseUnitEntity baseUnit)
-                {
-                    SoloSelectionController.NotifyManualUnitSelection(baseUnit);
-                }
-            }
-            catch (Exception ex)
-            {
-                Main.Error("SelectionManagerBase_SelectUnit_Patch", ex);
-            }
-        }
-    }
 }
