@@ -252,6 +252,10 @@ namespace SofiasAISuite.UI
             {
                 LiveSmokeTestRunner.RunAll();
             }
+            if (GUILayout.Button("Copy Report", GUILayout.Width(110f), GUILayout.Height(26f)))
+            {
+                LiveSmokeTestRunner.CopyReportToClipboard();
+            }
             if (GUILayout.Button("Dump Party Blueprints to Log", GUILayout.Width(210f), GUILayout.Height(26f)))
             {
                 DumpPartyDiagnostics();
