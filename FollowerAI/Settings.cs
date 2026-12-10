@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Xml.Serialization;
 using FollowerAI.Brain;
 using FollowerAI.Core;
+using FollowerAI.SpaceCombat;
 using UnityModManagerNet;
 
 namespace FollowerAI
@@ -48,6 +49,15 @@ namespace FollowerAI
         public int MaxActionsPerTurn = 15;
         public float TurnWatchdogSeconds = 8.0f;
         public bool VerboseLogging = true;
+
+        // Space Combat Auto-Battler (Phase 7)
+        public bool EnableSpaceCombatAI = false;
+        public SpaceTacticalStance SpaceStance = SpaceTacticalStance.Balanced;
+        public bool AutoUseSpaceUltimates = true;
+        public bool AllowAggressiveRamming = false;
+        public int SpaceRepairThresholdPercent = 65;
+        public float SpaceTurnWatchdogSeconds = 10.0f;
+        public int MaxSpaceActionsPerTurn = 15;
 
         [XmlArray("PerUnitOverrides")]
         [XmlArrayItem("Unit")]
@@ -208,6 +218,13 @@ namespace FollowerAI
             MaxActionsPerTurn = 15;
             TurnWatchdogSeconds = 8.0f;
             VerboseLogging = true;
+            EnableSpaceCombatAI = false;
+            SpaceStance = SpaceTacticalStance.Balanced;
+            AutoUseSpaceUltimates = true;
+            AllowAggressiveRamming = false;
+            SpaceRepairThresholdPercent = 65;
+            SpaceTurnWatchdogSeconds = 10.0f;
+            MaxSpaceActionsPerTurn = 15;
             PerUnitOverrides.Clear();
         }
 

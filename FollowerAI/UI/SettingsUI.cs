@@ -4,6 +4,7 @@ using System.Text;
 using FollowerAI.Brain;
 using FollowerAI.Core;
 using FollowerAI.Items;
+using FollowerAI.SpaceCombat;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using UnityEngine;
@@ -21,6 +22,7 @@ namespace FollowerAI.UI
             "Combat & Auto-Battler",
             "Exploration & Belt Items",
             "DLC & Safety Limits",
+            "Space Combat",
             "Diagnostics"
         };
 
@@ -55,6 +57,9 @@ namespace FollowerAI.UI
                         DrawDlcAndSafetyTab();
                         break;
                     case 4:
+                        DrawSpaceCombatTab();
+                        break;
+                    case 5:
                         DrawDiagnosticsTab(modEntry);
                         break;
                 }
@@ -191,6 +196,41 @@ namespace FollowerAI.UI
             GUILayout.Label($"Max Actions Per Turn Cap: {Main.Settings.MaxActionsPerTurn}");
             Main.Settings.MaxActionsPerTurn = Mathf.RoundToInt(
                 GUILayout.HorizontalSlider(Main.Settings.MaxActionsPerTurn, 5f, 30f, GUILayout.Width(280f)));
+        }
+
+        private static void DrawSpaceCombatTab()
+        {
+            Main.Settings.EnableSpaceCombatAI = GUILayout.Toggle(
+                Main.Settings.EnableSpaceCombatAI,
+                " Enable Voidship Space Combat AI (Auto-Captain)");
+
+            GUILayout.Space(6f);
+            GUILayout.Label("<b>Space Tactical Stance</b>");
+            string[] stanceNames = { "Balanced", "Broadside Brawler", "Long-Range Sniper", "Carrier / Kiter" };
+            int curStance = (int)Main.Settings.SpaceStance;
+            int newStance = GUILayout.SelectionGrid(curStance, stanceNames, 2);
+            if (newStance != curStance)
+            {
+                Main.Settings.SpaceStance = (SpaceTacticalStance)newStance;
+            }
+
+            GUILayout.Space(6f);
+            Main.Settings.AutoUseSpaceUltimates = GUILayout.Toggle(
+                Main.Settings.AutoUseSpaceUltimates,
+                " Auto-Use Voidship Ultimates (Momentum abilities)");
+
+            Main.Settings.AllowAggressiveRamming = GUILayout.Toggle(
+                Main.Settings.AllowAggressiveRamming,
+                " Allow Aggressive Prow Ramming (when Fore Shield & Hull >= 60%)");
+
+            GUILayout.Space(6f);
+            GUILayout.Label($"Hull Repair Trigger Threshold: {Main.Settings.SpaceRepairThresholdPercent}%");
+            Main.Settings.SpaceRepairThresholdPercent = Mathf.RoundToInt(
+                GUILayout.HorizontalSlider(Main.Settings.SpaceRepairThresholdPercent, 20f, 90f, GUILayout.Width(280f)));
+
+            GUILayout.Label($"Space Turn Watchdog Timeout: {Main.Settings.SpaceTurnWatchdogSeconds:F1}s");
+            Main.Settings.SpaceTurnWatchdogSeconds = Mathf.Round(
+                GUILayout.HorizontalSlider(Main.Settings.SpaceTurnWatchdogSeconds, 5f, 25f, GUILayout.Width(280f)) * 2f) / 2f;
         }
 
         private static void DrawDiagnosticsTab(UnityModManager.ModEntry modEntry)

@@ -45,6 +45,7 @@ namespace FollowerAI.Core
             if (ControlModeState.IsPaused)
             {
                 TurnOrchestrator.Reset("Paused by player (F8)");
+                FollowerAI.SpaceCombat.SpaceCombatOrchestrator.Reset("Paused by player (F8)");
                 Notify("Follower AI: PAUSED (Manual Control)");
             }
             else

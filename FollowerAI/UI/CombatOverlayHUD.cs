@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using FollowerAI.Brain;
 using FollowerAI.Core;
+using FollowerAI.SpaceCombat;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.GameModes;
@@ -110,13 +111,13 @@ namespace FollowerAI.UI
                 return false;
             }
 
-            // Visible ONLY during ground tactical combat; hide in Space Combat, cutscenes, loading, fullscreen UI
-            if (!game.TurnController.TurnBasedModeActive || game.TurnController.IsSpaceCombat)
+            // Visible during ground tactical combat OR Space Combat; hide in cutscenes, loading, fullscreen UI
+            if (!game.TurnController.TurnBasedModeActive)
             {
                 return false;
             }
 
-            if (game.CurrentMode != GameModeType.Default)
+            if (game.CurrentMode != GameModeType.Default && game.CurrentMode != GameModeType.SpaceCombat)
             {
                 return false;
             }
@@ -132,6 +133,12 @@ namespace FollowerAI.UI
         private void DrawWindow(int id)
         {
             GUI.DragWindow(new Rect(0f, 0f, WindowWidth, 22f));
+
+            if (Game.Instance?.TurnController?.IsSpaceCombat == true)
+            {
+                DrawSpaceCombatBar();
+                return;
+            }
 
             GUILayout.BeginVertical();
 
@@ -183,6 +190,44 @@ namespace FollowerAI.UI
             {
                 DrawPartyDrawer();
             }
+
+            GUILayout.EndVertical();
+        }
+
+        private void DrawSpaceCombatBar()
+        {
+            GUILayout.BeginVertical();
+            GUILayout.BeginHorizontal();
+
+            Color prevBg = GUI.backgroundColor;
+
+            GUI.backgroundColor = Main.Settings.EnableSpaceCombatAI && !ControlModeState.IsPaused ? Color.cyan : prevBg;
+            if (GUILayout.Button(Main.Settings.EnableSpaceCombatAI ? "Auto-Captain: ON" : "Auto-Captain: OFF", GUILayout.Height(22f)))
+            {
+                Main.Settings.EnableSpaceCombatAI = !Main.Settings.EnableSpaceCombatAI;
+                SpaceCombatOrchestrator.Reset("Toggled Auto-Captain via HUD");
+            }
+
+            GUI.backgroundColor = prevBg;
+            if (GUILayout.Button($"Stance: {Main.Settings.SpaceStance}", GUILayout.Height(22f)))
+            {
+                int next = ((int)Main.Settings.SpaceStance + 1) % Enum.GetValues(typeof(SpaceTacticalStance)).Length;
+                Main.Settings.SpaceStance = (SpaceTacticalStance)next;
+            }
+
+            GUI.backgroundColor = ControlModeState.IsPaused ? Color.yellow : prevBg;
+            if (GUILayout.Button(ControlModeState.IsPaused ? "PAUSED (F8)" : "Pause AI (F8)", GUILayout.Height(22f)))
+            {
+                Hotkeys.TogglePause();
+            }
+
+            GUI.backgroundColor = prevBg;
+            GUILayout.EndHorizontal();
+
+            string ticker = ControlModeState.IsPaused
+                ? "PAUSED — Manual bridge control active"
+                : SpaceCombatOrchestrator.LastBridgeThought;
+            GUILayout.Label($"<b>Bridge:</b> {ticker}");
 
             GUILayout.EndVertical();
         }

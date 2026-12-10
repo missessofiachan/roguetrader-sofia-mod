@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using FollowerAI.Brain;
 using FollowerAI.Handlers;
+using FollowerAI.SpaceCombat;
 using FollowerAI.Spatial;
 using HarmonyLib;
 using Kingmaker.Controllers.TurnBased;
@@ -306,7 +307,19 @@ namespace FollowerAI.Core
         [HarmonyPostfix]
         private static void Postfix(TurnController __instance)
         {
-            TurnOrchestrator.Tick(__instance);
+            if (__instance == null)
+            {
+                return;
+            }
+
+            if (__instance.IsSpaceCombat)
+            {
+                SpaceCombatOrchestrator.Tick(__instance);
+            }
+            else
+            {
+                TurnOrchestrator.Tick(__instance);
+            }
         }
     }
 }
