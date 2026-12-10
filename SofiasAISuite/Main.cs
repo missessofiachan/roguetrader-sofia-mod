@@ -115,6 +115,7 @@ namespace SofiasAISuite
             Hotkeys.Update();
             SoloSelectionController.Update();
             OutOfCombatTriage.Update();
+            PostCombatAutoReload.Update();
         }
 
         private static void OnGUI(UnityModManager.ModEntry modEntry)

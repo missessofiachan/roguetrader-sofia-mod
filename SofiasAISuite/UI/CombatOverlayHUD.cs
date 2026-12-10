@@ -74,6 +74,10 @@ namespace SofiasAISuite.UI
                 {
                     _windowRect.x = Mathf.Clamp(Main.Settings.HudPosX, 0f, Math.Max(0f, Screen.width - WindowWidth));
                     _windowRect.y = Mathf.Clamp(Main.Settings.HudPosY, 0f, Math.Max(0f, Screen.height - CollapsedHeight));
+                    if (Main.SuiteSettings?.HudAndPacing?.RememberHudCollapseState == true)
+                    {
+                        _partyDrawerExpanded = Main.SuiteSettings.HudAndPacing.HudPartyDrawerExpanded;
+                    }
                     _positionInitialized = true;
                 }
 
@@ -192,6 +196,10 @@ namespace SofiasAISuite.UI
             if (GUILayout.Button(_partyDrawerExpanded ? "− Party" : "+ Party", GUILayout.Width(64f), GUILayout.Height(22f)))
             {
                 _partyDrawerExpanded = !_partyDrawerExpanded;
+                if (Main.SuiteSettings?.HudAndPacing?.RememberHudCollapseState == true)
+                {
+                    Main.SuiteSettings.HudAndPacing.HudPartyDrawerExpanded = _partyDrawerExpanded;
+                }
             }
 
             GUILayout.EndHorizontal();

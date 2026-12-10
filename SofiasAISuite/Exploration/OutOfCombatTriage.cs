@@ -185,6 +185,11 @@ namespace SofiasAISuite.Exploration
                     continue;
                 }
 
+                if (!SpottedTrapAvoidance.IsPathSafeFromHazards(candidate, patient))
+                {
+                    continue;
+                }
+
                 int medicae = GetMedicaeSkill(candidate);
 
                 foreach (Ability ability in candidate.Abilities.Enumerable)

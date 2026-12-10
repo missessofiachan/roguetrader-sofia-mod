@@ -34,7 +34,10 @@ namespace SofiasAISuite
                 Main.Error("SettingsStore.Load()", ex);
             }
 
-            return new SuiteSettings();
+            SuiteSettings fresh = SuiteSettings.CreateDefault();
+            Save(modEntry, fresh);
+            Main.Log($"First-run initialized with preset '{fresh.ActiveProfileName}'. Hotkeys: {fresh.General.TogglePauseHotkey} (Pause/Resume), {fresh.General.CycleControlModeHotkey} (Solo / Auto-Battler), {fresh.General.ToggleCombatHudHotkey} (Toggle HUD).");
+            return fresh;
         }
 
         public static void Save(UnityModManager.ModEntry modEntry, SuiteSettings settings)

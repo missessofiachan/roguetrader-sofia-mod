@@ -20,6 +20,8 @@ namespace SofiasAISuite.Core.Settings
         public ControlMode ControlMode { get; set; } = ControlMode.SoloProtagonist;
         public bool GlobalAiEnabled { get; set; } = true;
         public bool StartCombatPaused { get; set; } = false;
+        public bool AutoPauseOnLordCaptainCritical { get; set; } = true;
+        public int LordCaptainCriticalPausePercent { get; set; } = 25;
         public int MaxActionsPerTurn { get; set; } = 15;
         public float TurnWatchdogSeconds { get; set; } = 8.0f;
 
@@ -35,6 +37,8 @@ namespace SofiasAISuite.Core.Settings
         public bool SkyrimSoloExploration { get; set; } = true;
         public bool RespectManualPortraitClick { get; set; } = true;
         public bool AutoReselectLordCaptainAfterCombat { get; set; } = true;
+        public bool PostCombatAutoReload { get; set; } = true;
+        public bool OutOfCombatSpottedTrapAvoidance { get; set; } = true;
         public bool EnableOutOfCombatTriage { get; set; } = true;
         public float OutOfCombatTriageDelaySeconds { get; set; } = 1.5f;
         public int OutOfCombatHealThresholdPercent { get; set; } = 75;
@@ -85,7 +89,7 @@ namespace SofiasAISuite.Core.Settings
 
     public sealed class CombatGlobalSettings
     {
-        public OfficerExtraTurnPriority OfficerExtraTurnPriority { get; set; } = OfficerExtraTurnPriority.SmartAuto;
+        public OfficerExtraTurnPriority OfficerExtraTurnPriority { get; set; } = OfficerExtraTurnPriority.LordCaptainFirst;
         public string SpecificExtraTurnUnitKey { get; set; } = string.Empty;
         public bool AllowHeroicActs { get; set; } = true;
         public int HeroicActMinEnemiesAlive { get; set; } = 3;
@@ -129,6 +133,8 @@ namespace SofiasAISuite.Core.Settings
     public sealed class HudAndPacingSettings
     {
         public bool ShowCombatOverlayHud { get; set; } = true;
+        public bool RememberHudCollapseState { get; set; } = true;
+        public bool HudPartyDrawerExpanded { get; set; } = false;
         public bool LockHudPosition { get; set; } = false;
         public float HudOpacity { get; set; } = 0.92f;
         public float HudScale { get; set; } = 1.0f;
@@ -137,11 +143,11 @@ namespace SofiasAISuite.Core.Settings
         public bool ShowLiveThoughtTicker { get; set; } = true;
         public int TickerMaxHistoryLines { get; set; } = 3;
 
-        public bool EnableAiTurnSpeedup { get; set; } = false;
-        public float AiTurnAnimationSpeedMultiplier { get; set; } = 1.5f;
+        public bool EnableAiTurnSpeedup { get; set; } = true;
+        public float AiTurnAnimationSpeedMultiplier { get; set; } = 1.75f;
         public bool ApplySpeedupToEnemyTurns { get; set; } = false;
-        public int InterTurnDelayMs { get; set; } = 150;
-        public bool SuppressCameraSnapDuringAiTurns { get; set; } = false;
+        public int InterTurnDelayMs { get; set; } = 100;
+        public bool SuppressCameraSnapDuringAiTurns { get; set; } = true;
     }
 
     public sealed class SpaceCombatSettings
@@ -163,7 +169,7 @@ namespace SofiasAISuite.Core.Settings
 
     public sealed class WaveConcurrencySettings
     {
-        public WaveMode WaveMode { get; set; } = WaveMode.Off;
+        public WaveMode WaveMode { get; set; } = WaveMode.ModeA_Opportunistic;
         public ModeBInitiativeRule ModeBInitiativeRule { get; set; } = ModeBInitiativeRule.HighestSingleRoll;
         public bool EnableEnemySwarmConcurrency { get; set; } = false;
         public int MaxEnemySwarmSize { get; set; } = 6;
@@ -178,7 +184,7 @@ namespace SofiasAISuite.Core.Settings
 
     public sealed class DiagnosticsSettings
     {
-        public bool VerboseLogging { get; set; } = true;
+        public bool VerboseLogging { get; set; } = false;
         public bool LogTurns { get; set; } = true;
         public bool LogSpatial { get; set; } = true;
         public bool LogScoring { get; set; } = true;
@@ -193,7 +199,9 @@ namespace SofiasAISuite.Core.Settings
         public const int CurrentSchemaVersion = 1;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
-        public string ActiveProfileName { get; set; } = "Default";
+        public string ActiveProfileName { get; set; } = "Default QoL";
+
+        public static SuiteSettings CreateDefault() => new SuiteSettings();
 
         public GeneralSettings General { get; set; } = new GeneralSettings();
         public ExplorationSettings Exploration { get; set; } = new ExplorationSettings();

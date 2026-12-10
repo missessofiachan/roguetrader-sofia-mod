@@ -90,6 +90,20 @@ namespace SofiasAISuite.Core
                     return;
                 }
 
+                // AutoPauseOnLordCaptainCritical safety check in FullAutoBattler mode
+                if (Main.Settings.ActiveControlMode == ControlMode.FullAutoBattler
+                    && Main.SuiteSettings?.General?.AutoPauseOnLordCaptainCritical == true)
+                {
+                    BaseUnitEntity? mc = Kingmaker.Game.Instance?.Player?.MainCharacterEntity;
+                    if (mc != null && !mc.LifeState.IsDead && UtilityScorer.GetHpPercent(mc) <= Main.SuiteSettings.General.LordCaptainCriticalPausePercent)
+                    {
+                        ControlModeState.IsPaused = true;
+                        Reset("Lord Captain reached critical HP");
+                        Hotkeys.Notify($"CRITICAL ALERT: Lord Captain <= {Main.SuiteSettings.General.LordCaptainCriticalPausePercent}% HP — AI PAUSED (F8 to resume)");
+                        return;
+                    }
+                }
+
                 if (!ControlModeState.ShouldAiControlUnit(unit))
                 {
                     if (State != OrchestratorState.Idle)
