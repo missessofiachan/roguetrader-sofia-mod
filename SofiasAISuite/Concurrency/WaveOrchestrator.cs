@@ -338,7 +338,7 @@ namespace SofiasAISuite.Concurrency
                             ignoreThreateningAreaCost: false,
                             ignoreBlockers: false);
 
-                        PathfindingService.Instance.FindPath_Blocking(path, null);
+                        PathfindingService.Instance.FindPath_Blocking(path, new PathfindingService.Options());
                         if (path?.vectorPath != null && path.vectorPath.Count > 1)
                         {
                             ForcedPath forced = ForcedPath.Construct(path.vectorPath);
