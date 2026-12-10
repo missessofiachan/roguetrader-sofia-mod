@@ -25,6 +25,12 @@ namespace FollowerAI.Core
                 {
                     CycleControlMode();
                 }
+
+                if (Input.GetKeyDown(KeyCode.F10))
+                {
+                    Main.Settings.ShowCombatOverlayHUD = !Main.Settings.ShowCombatOverlayHUD;
+                    Notify($"Follower AI Tactical HUD: {(Main.Settings.ShowCombatOverlayHUD ? "SHOWN" : "HIDDEN")}");
+                }
             }
             catch (Exception ex)
             {

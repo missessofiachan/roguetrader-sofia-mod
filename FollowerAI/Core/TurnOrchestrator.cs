@@ -24,6 +24,7 @@ namespace FollowerAI.Core
     public static class TurnOrchestrator
     {
         public static OrchestratorState State { get; private set; } = OrchestratorState.Idle;
+        public static string LastDecisionSummary { get; private set; } = "Idle — waiting for AI turn";
 
         private static string? _activeUnitId;
         private static int _activeCombatRound = -1;
@@ -204,7 +205,9 @@ namespace FollowerAI.Core
                 return;
             }
 
-            Main.Log($"[AI:{unit.CharacterName}] {action.Reason} (Score={action.Score:F1})");
+            string summary = $"{unit.CharacterName} [{RoleDetector.DetectRole(unit)}] -> {action.Reason} (Score: {action.Score:F0})";
+            LastDecisionSummary = summary;
+            Main.Log($"[AI] {summary}");
 
             switch (action.Kind)
             {

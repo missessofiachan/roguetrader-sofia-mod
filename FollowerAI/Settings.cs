@@ -14,6 +14,7 @@ namespace FollowerAI
         public string DisplayName = string.Empty;
         public bool AiEnabled = true;
         public CombatRole RoleOverride = CombatRole.Auto;
+        public bool AllowBeltConsumables = true;
     }
 
     public class Settings : UnityModManager.ModSettings
@@ -21,6 +22,11 @@ namespace FollowerAI
         public bool GlobalAiEnabled = true;
         public ControlMode ActiveControlMode = ControlMode.SoloProtagonist;
         public bool SkyrimSoloExploration = true;
+
+        // Tactical Combat Overlay HUD
+        public bool ShowCombatOverlayHUD = true;
+        public float HudPosX = 20f;
+        public float HudPosY = 80f;
 
         // Belt Consumable Economy permissions
         public bool AllowBeltMedkits = true;
@@ -132,6 +138,77 @@ namespace FollowerAI
                 AiEnabled = true,
                 RoleOverride = role
             });
+        }
+
+        public bool GetUnitBeltAllowed(string unitKey)
+        {
+            if (string.IsNullOrEmpty(unitKey))
+            {
+                return true;
+            }
+
+            for (int i = 0; i < PerUnitOverrides.Count; i++)
+            {
+                if (string.Equals(PerUnitOverrides[i].UnitKey, unitKey, StringComparison.Ordinal))
+                {
+                    return PerUnitOverrides[i].AllowBeltConsumables;
+                }
+            }
+
+            return true;
+        }
+
+        public void SetUnitBeltAllowed(string unitKey, string displayName, bool allowed)
+        {
+            if (string.IsNullOrEmpty(unitKey))
+            {
+                return;
+            }
+
+            for (int i = 0; i < PerUnitOverrides.Count; i++)
+            {
+                if (string.Equals(PerUnitOverrides[i].UnitKey, unitKey, StringComparison.Ordinal))
+                {
+                    PerUnitOverrides[i].DisplayName = displayName;
+                    PerUnitOverrides[i].AllowBeltConsumables = allowed;
+                    return;
+                }
+            }
+
+            PerUnitOverrides.Add(new UnitOverrideEntry
+            {
+                UnitKey = unitKey,
+                DisplayName = displayName,
+                AiEnabled = true,
+                AllowBeltConsumables = allowed
+            });
+        }
+
+        public void ResetToDefaults()
+        {
+            GlobalAiEnabled = true;
+            ActiveControlMode = ControlMode.SoloProtagonist;
+            SkyrimSoloExploration = true;
+            ShowCombatOverlayHUD = true;
+            HudPosX = 20f;
+            HudPosY = 80f;
+            AllowBeltMedkits = true;
+            AllowBeltStimms = false;
+            AllowBeltGrenades = false;
+            AllowLordCaptainBeltConsumables = false;
+            KeepReserveMedkits = 1;
+            AllowFriendlyFire = false;
+            AllowGrazingShots = false;
+            HealThresholdPercent = 65;
+            OutOfCombatHealThresholdPercent = 75;
+            BladedancerMinHpPercent = 35;
+            MaxVeilDegradation = 15;
+            AllowUnsanctionedRisk = false;
+            HeroicActMinEnemies = 3;
+            MaxActionsPerTurn = 15;
+            TurnWatchdogSeconds = 8.0f;
+            VerboseLogging = true;
+            PerUnitOverrides.Clear();
         }
 
         public override void Save(UnityModManager.ModEntry modEntry)

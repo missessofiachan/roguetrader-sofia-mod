@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using FollowerAI.Core;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Items.Equipment;
 using Kingmaker.ElementsSystem;
@@ -132,6 +133,12 @@ namespace FollowerAI.Items
 
             // Separate toggle for whether the Lord Captain can burn belt consumables (e.g. in FullAutoBattler mode)
             if (unit.IsMainCharacter && !Main.Settings.AllowLordCaptainBeltConsumables)
+            {
+                return false;
+            }
+
+            // Per-unit Belt Consumables toggle from HUD Party Drawer / Settings
+            if (!Main.Settings.GetUnitBeltAllowed(ControlModeState.GetUnitKey(unit)))
             {
                 return false;
             }
