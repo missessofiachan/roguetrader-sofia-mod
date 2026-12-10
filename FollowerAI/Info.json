@@ -1,0 +1,12 @@
+{
+  "Id": "FollowerAI",
+  "DisplayName": "Skyrim-Style Follower AI",
+  "Author": "YourName",
+  "Version": "0.1.0",
+  "ManagerVersion": "0.27.0",
+  "Requirements": [],
+  "AssemblyName": "FollowerAI.dll",
+  "EntryMethod": "FollowerAI.Main.Load",
+  "HomePage": "",
+  "Repository": ""
+}

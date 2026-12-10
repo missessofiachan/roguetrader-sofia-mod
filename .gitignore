@@ -1,0 +1,16 @@
+# Build & NuGet artifacts
+FollowerAI/bin/
+FollowerAI/obj/
+FollowerAI/.nuget/
+
+# Decompiled game references & local DLLs
+FollowerAI/refs/
+FollowerAI/lib/
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store

@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+using System.Xml.Serialization;
+using FollowerAI.Core;
+using UnityModManagerNet;
+
+namespace FollowerAI
+{
+    [Serializable]
+    public class UnitOverrideEntry
+    {
+        public string UnitKey = string.Empty;
+        public string DisplayName = string.Empty;
+        public bool AiEnabled = true;
+    }
+
+    public class Settings : UnityModManager.ModSettings
+    {
+        public bool GlobalAiEnabled = true;
+        public ControlMode ActiveControlMode = ControlMode.SoloProtagonist;
+        public bool SkyrimSoloExploration = true;
+        public bool AllowBeltMedkits = true;
+        public bool AllowBeltStimmsAndGrenades = false;
+        public bool AllowFriendlyFire = false;
+
+        public int HealThresholdPercent = 65;
+        public int BladedancerMinHpPercent = 35;
+        public int MaxActionsPerTurn = 15;
+        public float TurnWatchdogSeconds = 8.0f;
+        public bool VerboseLogging = true;
+
+        [XmlArray("PerUnitOverrides")]
+        [XmlArrayItem("Unit")]
+        public List<UnitOverrideEntry> PerUnitOverrides = new List<UnitOverrideEntry>();
+
+        public bool GetUnitOverride(string unitKey, bool defaultValue)
+        {
+            if (string.IsNullOrEmpty(unitKey))
+            {
+                return defaultValue;
+            }
+
+            for (int i = 0; i < PerUnitOverrides.Count; i++)
+            {
+                if (string.Equals(PerUnitOverrides[i].UnitKey, unitKey, StringComparison.Ordinal))
+                {
+                    return PerUnitOverrides[i].AiEnabled;
+                }
+            }
+
+            return defaultValue;
+        }
+
+        public void SetUnitOverride(string unitKey, string displayName, bool enabled)
+        {
+            if (string.IsNullOrEmpty(unitKey))
+            {
+                return;
+            }
+
+            for (int i = 0; i < PerUnitOverrides.Count; i++)
+            {
+                if (string.Equals(PerUnitOverrides[i].UnitKey, unitKey, StringComparison.Ordinal))
+                {
+                    PerUnitOverrides[i].DisplayName = displayName;
+                    PerUnitOverrides[i].AiEnabled = enabled;
+                    return;
+                }
+            }
+
+            PerUnitOverrides.Add(new UnitOverrideEntry
+            {
+                UnitKey = unitKey,
+                DisplayName = displayName,
+                AiEnabled = enabled
+            });
+        }
+
+        public override void Save(UnityModManager.ModEntry modEntry)
+        {
+            Save(this, modEntry);
+        }
+    }
+}
