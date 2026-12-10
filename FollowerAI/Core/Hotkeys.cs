@@ -46,6 +46,7 @@ namespace FollowerAI.Core
             {
                 TurnOrchestrator.Reset("Paused by player (F8)");
                 FollowerAI.Concurrency.WaveOrchestrator.Reset("Paused by player (F8)");
+                FollowerAI.Concurrency.EnemySwarmRunner.Reset("Paused by player (F8)");
                 FollowerAI.SpaceCombat.SpaceCombatOrchestrator.Reset("Paused by player (F8)");
                 Notify("Follower AI: PAUSED (Manual Control)");
             }

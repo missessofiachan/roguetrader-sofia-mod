@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using FollowerAI.Brain;
+using FollowerAI.Concurrency;
 using FollowerAI.Core;
 using FollowerAI.Items;
 using FollowerAI.SpaceCombat;
@@ -134,6 +135,49 @@ namespace FollowerAI.UI
             GUILayout.Label($"Heroic Act Minimum Enemies (or Boss): {Main.Settings.HeroicActMinEnemies}");
             Main.Settings.HeroicActMinEnemies = Mathf.RoundToInt(
                 GUILayout.HorizontalSlider(Main.Settings.HeroicActMinEnemies, 1f, 8f, GUILayout.Width(280f)));
+
+            GUILayout.Space(8f);
+            GUILayout.Label("<b>Simultaneous Waves (Concurrent Execution)</b>");
+            string[] waveLabels =
+            {
+                "Sequential (Vanilla)",
+                "Mode A: Opportunistic Clusters",
+                "Mode B: Full Squad Wave",
+                "Mode B: Lord Captain -> Squad Wave"
+            };
+            int curWave = (int)Main.Settings.ActiveWaveMode;
+            int newWave = GUILayout.SelectionGrid(curWave, waveLabels, 1);
+            if (newWave != curWave)
+            {
+                Main.Settings.ActiveWaveMode = (WaveMode)newWave;
+                WaveOrchestrator.Reset($"WaveMode changed to {Main.Settings.ActiveWaveMode}");
+            }
+
+            Main.Settings.EnableEnemySwarmConcurrency = GUILayout.Toggle(
+                Main.Settings.EnableEnemySwarmConcurrency,
+                " Enable Enemy Swarm Concurrency (Non-Boss Fodder Only)");
+
+            if (Main.Settings.EnableEnemySwarmConcurrency)
+            {
+                GUILayout.Label($"Max Concurrent Enemies: {Main.Settings.MaxEnemySwarmSize}");
+                Main.Settings.MaxEnemySwarmSize = Mathf.RoundToInt(
+                    GUILayout.HorizontalSlider(Main.Settings.MaxEnemySwarmSize, 2f, 10f, GUILayout.Width(280f)));
+            }
+
+            Main.Settings.SuppressWaveCameraSnap = GUILayout.Toggle(
+                Main.Settings.SuppressWaveCameraSnap,
+                " Suppress Mid-Wave Camera Auto-Snap");
+
+            GUILayout.Label($"Action Stagger Min/Max: {Main.Settings.WaveStaggerMinMs}ms - {Main.Settings.WaveStaggerMaxMs}ms");
+            Main.Settings.WaveStaggerMinMs = Mathf.RoundToInt(
+                GUILayout.HorizontalSlider(Main.Settings.WaveStaggerMinMs, 50f, 300f, GUILayout.Width(280f)));
+            Main.Settings.WaveStaggerMaxMs = Mathf.Max(
+                Main.Settings.WaveStaggerMinMs + 50,
+                Mathf.RoundToInt(GUILayout.HorizontalSlider(Main.Settings.WaveStaggerMaxMs, 150f, 600f, GUILayout.Width(280f))));
+
+            GUILayout.Label($"Wave Watchdog Timeout: {Main.Settings.WaveWatchdogSeconds:F1}s");
+            Main.Settings.WaveWatchdogSeconds = Mathf.Round(
+                GUILayout.HorizontalSlider(Main.Settings.WaveWatchdogSeconds, 8f, 30f, GUILayout.Width(280f)) * 2f) / 2f;
         }
 
         private static void DrawExplorationAndBeltTab()

@@ -317,6 +317,10 @@ namespace FollowerAI.Core
             {
                 SpaceCombatOrchestrator.Tick(__instance);
             }
+            else if (__instance.IsAiTurn)
+            {
+                EnemySwarmRunner.TryTickSwarm(__instance);
+            }
             else if (!WaveOrchestrator.TryTickWave(__instance))
             {
                 TurnOrchestrator.Tick(__instance);

@@ -29,7 +29,9 @@ namespace FollowerAI.Concurrency
         public TurnPlanContext Context { get; } = new TurnPlanContext();
         public WaveUnitState State { get; set; } = WaveUnitState.Ready;
         public int ActionsTaken { get; set; }
+        public int ReplanAttempts { get; set; }
         public float NextAllowedDispatchTime { get; set; }
+        public string LastShortAction { get; set; } = "Ready";
 
         public WaveMember(BaseUnitEntity unit)
         {
@@ -40,6 +42,7 @@ namespace FollowerAI.Concurrency
     public static class WaveOrchestrator
     {
         public static bool IsWaveActive { get; private set; }
+        public static string LiveWaveTicker { get; private set; } = string.Empty;
 
         private static readonly List<WaveMember> ActiveWave = new List<WaveMember>();
         private static readonly System.Random Rng = new System.Random();
@@ -105,6 +108,19 @@ namespace FollowerAI.Concurrency
                 if (!ControlModeState.ShouldAiControlUnit(currentUnit))
                 {
                     if (IsWaveActive) Reset("Current unit is manual");
+                    return false;
+                }
+
+                // Circuit-Breaker 1: Cutscenes, Dialogue & Boss Phases
+                if (WaveInterruptListener.IsGlobalInterruptActive())
+                {
+                    return IsWaveActive;
+                }
+
+                // Circuit-Breaker 2: Extra-Turn Solo Interrupt (e.g. Bring It Down! / Finest Hour!)
+                if (IsWaveActive && WaveInterruptListener.IsExtraTurnInterruptActive(turnController, _leadUnit))
+                {
+                    Main.LogVerbose("[Wave CB2] Extra-Turn / Interrupt detected; pausing wave for sequential resolution.");
                     return false;
                 }
 
@@ -239,9 +255,11 @@ namespace FollowerAI.Concurrency
                 }
 
                 BaseUnitEntity unit = member.Unit;
-                if (unit == null || !unit.IsInGame || unit.LifeState.IsDead)
+                // Circuit-Breaker 3: AoO & Downed-Unit Isolation
+                if (WaveInterruptListener.IsUnitIncapacitated(unit))
                 {
                     member.State = WaveUnitState.Done;
+                    member.LastShortAction = "Downed/Incapacitated";
                     continue;
                 }
 
@@ -257,7 +275,17 @@ namespace FollowerAI.Concurrency
                     if (!busy)
                     {
                         member.State = WaveUnitState.Ready;
-                        member.NextAllowedDispatchTime = now + (Rng.Next(minMs, maxMs) / 1000f);
+                        // Circuit-Breaker 4: Early Target-Death Re-Plan (instant re-plan if AP/MP remains)
+                        bool hasUnusedAp = (unit.CombatState?.ActionPointsYellow ?? 0) > 0;
+                        if (hasUnusedAp && member.ReplanAttempts < WaveInterruptListener.MaxReplanAttemptsPerUnit)
+                        {
+                            member.ReplanAttempts++;
+                            member.NextAllowedDispatchTime = now;
+                        }
+                        else
+                        {
+                            member.NextAllowedDispatchTime = now + (Rng.Next(minMs, maxMs) / 1000f);
+                        }
                     }
                     continue;
                 }
@@ -287,6 +315,10 @@ namespace FollowerAI.Concurrency
 
         private static void DispatchWaveAction(BaseUnitEntity unit, WaveMember member, PlannedAction action)
         {
+            member.LastShortAction = action.Kind == ActionKind.UseAbility
+                ? (action.Ability?.Name ?? "Ability")
+                : action.Kind.ToString();
+            LiveWaveTicker = $"Wave [{ActiveWave.Count} Allies]: " + string.Join(" | ", ActiveWave.Select(m => $"{m.Unit.CharacterName}: {m.LastShortAction}"));
             Main.Log($"[Wave:{unit.CharacterName}] {action.Reason} (Score={action.Score:F0})");
 
             switch (action.Kind)

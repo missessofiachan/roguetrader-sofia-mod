@@ -66,6 +66,9 @@ namespace FollowerAI
         public int WaveStaggerMinMs = 150;
         public int WaveStaggerMaxMs = 350;
         public bool SuppressWaveCameraSnap = true;
+        public bool UseAverageInitiativeForSideOrder = false;
+        public bool EnableEnemySwarmConcurrency = false;
+        public int MaxEnemySwarmSize = 6;
 
         [XmlArray("PerUnitOverrides")]
         [XmlArrayItem("Unit")]
@@ -238,6 +241,9 @@ namespace FollowerAI
             WaveStaggerMinMs = 150;
             WaveStaggerMaxMs = 350;
             SuppressWaveCameraSnap = true;
+            UseAverageInitiativeForSideOrder = false;
+            EnableEnemySwarmConcurrency = false;
+            MaxEnemySwarmSize = 6;
             PerUnitOverrides.Clear();
         }
 

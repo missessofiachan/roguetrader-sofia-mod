@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using FollowerAI.Brain;
+using FollowerAI.Concurrency;
 using FollowerAI.Core;
 using FollowerAI.SpaceCombat;
 using Kingmaker;
@@ -174,15 +175,33 @@ namespace FollowerAI.UI
             }
 
             GUI.backgroundColor = prevBg;
-            if (GUILayout.Button(_partyDrawerExpanded ? "− Party" : "+ Party", GUILayout.Width(68f), GUILayout.Height(22f)))
+            string waveBadge = Main.Settings.ActiveWaveMode switch
+            {
+                WaveMode.ModeA_Opportunistic => "Wave A",
+                WaveMode.ModeB_SideBasedAllParty => "Wave B",
+                WaveMode.ModeB_LordCaptainThenSquad => "LC->Wave",
+                _ => "Seq"
+            };
+            if (GUILayout.Button(waveBadge, GUILayout.Width(66f), GUILayout.Height(22f)))
+            {
+                int next = ((int)Main.Settings.ActiveWaveMode + 1) % Enum.GetValues(typeof(WaveMode)).Length;
+                Main.Settings.ActiveWaveMode = (WaveMode)next;
+                WaveOrchestrator.Reset($"WaveMode cycled to {Main.Settings.ActiveWaveMode} via HUD");
+            }
+
+            if (GUILayout.Button(_partyDrawerExpanded ? "− Party" : "+ Party", GUILayout.Width(64f), GUILayout.Height(22f)))
             {
                 _partyDrawerExpanded = !_partyDrawerExpanded;
             }
 
             GUILayout.EndHorizontal();
 
-            // Row 2: Live AI Thought Ticker
-            string ticker = isPaused ? "PAUSED — Manual player control active" : TurnOrchestrator.LastDecisionSummary;
+            // Row 2: Live AI Thought Ticker (shows multi-unit wave line when a concurrent wave is active)
+            string ticker = isPaused
+                ? "PAUSED — Manual player control active"
+                : (WaveOrchestrator.IsWaveActive && !string.IsNullOrEmpty(WaveOrchestrator.LiveWaveTicker)
+                    ? WaveOrchestrator.LiveWaveTicker
+                    : TurnOrchestrator.LastDecisionSummary);
             GUILayout.Label($"<b>Live:</b> {ticker}");
 
             // Expandable Party Drawer
