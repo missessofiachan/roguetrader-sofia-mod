@@ -65,6 +65,14 @@
       <HintPath>$(RTManagedDir)/AstarPathfindingProject.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Kingmaker.Enums">
+      <HintPath>$(RTManagedDir)/Kingmaker.Enums.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Kingmaker.UnitLogic.Enums">
+      <HintPath>$(RTManagedDir)/Kingmaker.UnitLogic.Enums.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Owlcat.Runtime.Core">
       <HintPath>$(RTManagedDir)/Owlcat.Runtime.Core.dll</HintPath>
       <Private>false</Private>

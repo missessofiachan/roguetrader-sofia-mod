@@ -1,15 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using FollowerAI.Brain;
 using FollowerAI.Spatial;
 using HarmonyLib;
-using Kingmaker;
 using Kingmaker.Controllers.TurnBased;
 using Kingmaker.EntitySystem.Entities;
-using Kingmaker.Items;
-using Kingmaker.Items.Slots;
-using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.Pathfinding;
+using Kingmaker.UnitLogic.Commands;
 using UnityEngine;
 
 namespace FollowerAI.Core
@@ -32,6 +29,8 @@ namespace FollowerAI.Core
         private static int _actionsTakenThisTurn;
         private static float _turnStartRealtime;
         private static bool _endTurnDispatched;
+        private static TurnPlanContext _turnContext = new TurnPlanContext();
+        private static PlannedAction? _pendingAction;
 
         public static void Reset(string? reason = null)
         {
@@ -46,6 +45,8 @@ namespace FollowerAI.Core
             _actionsTakenThisTurn = 0;
             _turnStartRealtime = 0f;
             _endTurnDispatched = false;
+            _pendingAction = null;
+            _turnContext = new TurnPlanContext();
         }
 
         public static void Tick(TurnController turnController)
@@ -102,9 +103,12 @@ namespace FollowerAI.Core
                     _actionsTakenThisTurn = 0;
                     _turnStartRealtime = Time.realtimeSinceStartup;
                     _endTurnDispatched = false;
+                    _pendingAction = null;
+                    _turnContext = new TurnPlanContext();
                     State = OrchestratorState.Thinking;
 
-                    Main.LogVerbose($"Intercepted turn for {unit.CharacterName} (Round {_activeCombatRound}, Mode={Main.Settings.ActiveControlMode}).");
+                    CombatRole role = RoleDetector.DetectRole(unit);
+                    Main.LogVerbose($"Intercepted turn for {unit.CharacterName} (Round {_activeCombatRound}, Role={role}, Mode={Main.Settings.ActiveControlMode}).");
                 }
 
                 // Softlock Watchdog check
@@ -136,13 +140,21 @@ namespace FollowerAI.Core
                             break;
                         }
 
-                        // Phase 1 Diagnostic Stub: log unit state and cleanly end turn.
-                        LogPhase1Diagnostic(unit);
-                        State = OrchestratorState.ExecutingAction;
+                        _pendingAction = PhasedTurnPlanner.PlanNextAction(unit, _turnContext);
+                        if (_pendingAction == null || _pendingAction.Kind == ActionKind.EndTurn)
+                        {
+                            Main.LogVerbose($"[{unit.CharacterName}] Ending turn: {_pendingAction?.Reason ?? "No action"}");
+                            State = OrchestratorState.Complete;
+                        }
+                        else
+                        {
+                            State = OrchestratorState.ExecutingAction;
+                        }
                         break;
 
                     case OrchestratorState.ExecutingAction:
-                        // Phase 1 has no combat action dispatch yet; increment stub counter and transition.
+                        ExecutePlannedAction(unit, _pendingAction);
+                        _pendingAction = null;
                         _actionsTakenThisTurn++;
                         State = OrchestratorState.WaitingForAnimation;
                         break;
@@ -153,8 +165,8 @@ namespace FollowerAI.Core
                             return;
                         }
 
-                        // Phase 1 stub completes after 1 diagnostic pass.
-                        State = OrchestratorState.Complete;
+                        // Re-evaluate live state after every completed action
+                        State = OrchestratorState.Thinking;
                         break;
 
                     case OrchestratorState.Complete:
@@ -181,6 +193,59 @@ namespace FollowerAI.Core
                     Main.Error("TurnOrchestrator.Tick() recovery failed", innerEx);
                     Reset("Recovery failed");
                 }
+            }
+        }
+
+        private static void ExecutePlannedAction(BaseUnitEntity unit, PlannedAction? action)
+        {
+            if (action == null)
+            {
+                return;
+            }
+
+            Main.Log($"[AI:{unit.CharacterName}] {action.Reason} (Score={action.Score:F1})");
+
+            switch (action.Kind)
+            {
+                case ActionKind.UseAbility:
+                    if (action.Ability != null && action.Target != null)
+                    {
+                        if (action.Ability.Blueprint != null)
+                        {
+                            _turnContext.UsedAbilityGuids.Add(action.Ability.Blueprint.AssetGuid);
+                        }
+                        unit.Commands.Run(new UnitUseAbilityParams(action.Ability, action.Target));
+                    }
+                    break;
+
+                case ActionKind.SwapWeaponSet:
+                    if (action.SwapSetIndex >= 0 && unit.Body != null)
+                    {
+                        unit.Body.CurrentHandEquipmentSetIndex = action.SwapSetIndex;
+                    }
+                    break;
+
+                case ActionKind.Move:
+                    if (action.MoveTile != null && unit.MovementAgent != null)
+                    {
+                        float maxMp = unit.CombatState?.ActionPointsBlue ?? 0f;
+                        WarhammerPathPlayer path = PathfindingService.Instance.ConstructWhPlayerPath(
+                            unit.MovementAgent,
+                            unit.Position,
+                            maxMp,
+                            destination: action.MoveTile.Position,
+                            targetEntity: null,
+                            ignoreThreateningAreaCost: false,
+                            ignoreBlockers: false);
+
+                        PathfindingService.Instance.FindPath_Blocking(path, null);
+                        if (path?.vectorPath != null && path.vectorPath.Count > 1)
+                        {
+                            ForcedPath forced = ForcedPath.Construct(path.vectorPath);
+                            unit.Commands.Run(new UnitMoveToProperParams(forced, 1f));
+                        }
+                    }
+                    break;
             }
         }
 
@@ -227,92 +292,6 @@ namespace FollowerAI.Core
             {
                 turnController.RequestEndTurn();
             }
-        }
-
-        private static void LogPhase1Diagnostic(BaseUnitEntity unit)
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine($"=== Phase 1 Turn Diagnostic: {unit.CharacterName} ===");
-            sb.AppendLine($"  UniqueId: {unit.UniqueId} | IsMainCharacter: {unit.IsMainCharacter} | IsPet: {unit.IsPet} (Master: {unit.Master?.CharacterName ?? "None"})");
-
-            // Archetypes / Career Paths
-            var archetypes = new List<string>();
-            if (unit.Progression != null)
-            {
-                foreach (var (bp, rank) in unit.Progression.AllCareerPaths)
-                {
-                    if (bp != null)
-                    {
-                        archetypes.Add($"{bp.Name} (Rank {rank})");
-                    }
-                }
-            }
-            sb.AppendLine($"  Archetypes: {(archetypes.Count > 0 ? string.Join(", ", archetypes) : "None")}");
-
-            // AP / MP
-            int ap = unit.CombatState?.ActionPointsYellow ?? 0;
-            int apMax = unit.CombatState?.ActionPointsYellowMax ?? 0;
-            float mp = unit.CombatState?.ActionPointsBlue ?? 0f;
-            float mpMax = unit.CombatState?.ActionPointsBlueMax ?? 0f;
-            sb.AppendLine($"  AP: {ap}/{apMax} | MP: {mp:F1}/{mpMax:F1}");
-
-            // HP%
-            int hpLeft = unit.Health?.HitPointsLeft ?? 0;
-            int hpMax = unit.Health?.MaxHitPoints ?? 1;
-            float hpPct = hpMax > 0 ? (hpLeft * 100f / hpMax) : 0f;
-            sb.AppendLine($"  HP: {hpLeft}/{hpMax} ({hpPct:F1}%)");
-
-            // Equipped Weapon Sets
-            if (unit.Body?.HandsEquipmentSets != null)
-            {
-                int activeSetIdx = unit.Body.CurrentHandEquipmentSetIndex;
-                var sets = new List<string>();
-                for (int i = 0; i < unit.Body.HandsEquipmentSets.Count; i++)
-                {
-                    var set = unit.Body.HandsEquipmentSets[i];
-                    string primary = set?.PrimaryHand?.MaybeItem?.Name ?? "Empty";
-                    string secondary = set?.SecondaryHand?.MaybeItem?.Name ?? "Empty";
-                    string activeTag = i == activeSetIdx ? "*" : "";
-                    sets.Add($"Set{i}{activeTag}[{primary} / {secondary}]");
-                }
-                sb.AppendLine($"  Weapon Sets: {string.Join(" | ", sets)}");
-            }
-
-            // Belt-slot / QuickSlots items
-            var beltItems = new List<string>();
-            if (unit.Body?.QuickSlots != null)
-            {
-                for (int i = 0; i < unit.Body.QuickSlots.Length; i++)
-                {
-                    UsableSlot slot = unit.Body.QuickSlots[i];
-                    ItemEntity? item = slot?.MaybeItem;
-                    if (item != null)
-                    {
-                        beltItems.Add($"Slot{i}:{item.Name} (x{item.Count})");
-                    }
-                }
-            }
-            sb.AppendLine($"  Belt Items: {(beltItems.Count > 0 ? string.Join(", ", beltItems) : "None")}");
-
-            // Usable Abilities
-            var usableAbilities = new List<string>();
-            if (unit.Abilities?.Enumerable != null)
-            {
-                foreach (Ability ability in unit.Abilities.Enumerable)
-                {
-                    if (ability?.Data != null && ability.Data.IsAvailable)
-                    {
-                        usableAbilities.Add($"{ability.Name} ({ability.Data.CalculateActionPointCost()}AP)");
-                    }
-                }
-            }
-            sb.AppendLine($"  Usable Abilities ({usableAbilities.Count}): {(usableAbilities.Count > 0 ? string.Join(", ", usableAbilities) : "None")}");
-
-            Main.Log(sb.ToString());
-
-            // Phase 3 Spatial Reasoning diagnostic: log top 3 candidate tiles and factor breakdowns
-            ThreatMap threatMap = ThreatMap.Build(unit);
-            threatMap.LogTopCandidates(3);
         }
     }
 

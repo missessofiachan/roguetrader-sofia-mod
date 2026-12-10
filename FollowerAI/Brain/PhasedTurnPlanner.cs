@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using FollowerAI.Spatial;
+using Kingmaker;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Items;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.Utility;
+
+namespace FollowerAI.Brain
+{
+    public sealed class TurnPlanContext
+    {
+        public HashSet<string> UsedAbilityGuids { get; } = new HashSet<string>();
+        public bool HasMovedForPositioning { get; set; }
+        public bool HasRetreatedPostAttack { get; set; }
+        public bool HasSwappedWeapon { get; set; }
+        public bool HasAttackedThisTurn { get; set; }
+    }
+
+    public static class PhasedTurnPlanner
+    {
+        public static PlannedAction PlanNextAction(BaseUnitEntity unit, TurnPlanContext ctx)
+        {
+            try
+            {
+                CombatRole role = RoleDetector.DetectRole(unit);
+                List<BaseUnitEntity> enemies = ThreatMap.GetLivingEnemies(unit);
+                if (enemies.Count == 0)
+                {
+                    return PlannedAction.End("No living enemies remaining");
+                }
+
+                List<BaseUnitEntity> allies = Game.Instance?.Player?.PartyAndPets ?? new List<BaseUnitEntity> { unit };
+                ThreatMap threatMap = ThreatMap.Build(unit);
+                threatMap.LogTopCandidates(3);
+
+                // STAGE 1: Survival & Emergency Triage
+                PlannedAction? survival = UtilityScorer.ScoreBestSurvivalAction(unit, allies, ctx.UsedAbilityGuids);
+                if (survival != null)
+                {
+                    return survival;
+                }
+
+                // If standing inside a damaging hazard AoE, move out immediately
+                TileScore? currentTile = FindCurrentTile(threatMap);
+                if (!ctx.HasMovedForPositioning && currentTile != null && currentTile.HazardPenalty < -10f && threatMap.BestTile != null && threatMap.BestTile != currentTile)
+                {
+                    ctx.HasMovedForPositioning = true;
+                    return new PlannedAction
+                    {
+                        Kind = ActionKind.Move,
+                        MoveTile = threatMap.BestTile,
+                        Score = 150f,
+                        Stage = 1,
+                        Reason = "Stage1 Escaping damaging hazard AoE"
+                    };
+                }
+
+                // STAGE 2: Pre-Offense Setup & Buffs (before attacking)
+                if (!ctx.HasAttackedThisTurn)
+                {
+                    PlannedAction? setup = UtilityScorer.ScoreBestPreOffenseSetup(unit, role, enemies, allies, ctx.UsedAbilityGuids);
+                    if (setup != null)
+                    {
+                        return setup;
+                    }
+                }
+
+                // STAGE 3: Weapon Swap, Reload & Tactical Positioning
+                if (!ctx.HasSwappedWeapon)
+                {
+                    WeaponSwapDecision swap = WeaponSetEvaluator.Evaluate(unit, role, enemies);
+                    if (swap.ShouldSwap)
+                    {
+                        ctx.HasSwappedWeapon = true;
+                        return new PlannedAction
+                        {
+                            Kind = ActionKind.SwapWeaponSet,
+                            SwapSetIndex = swap.TargetSetIndex,
+                            Score = 95f,
+                            Stage = 3,
+                            Reason = $"Stage3 {swap.Reason}"
+                        };
+                    }
+                }
+
+                // Reload if primary ranged weapon is empty
+                ItemEntityWeapon? primary = unit.GetFirstWeapon();
+                if (primary?.Blueprint != null && !primary.Blueprint.IsMelee && primary.Blueprint.WarhammerMaxAmmo > 0 && primary.CurrentAmmo <= 0)
+                {
+                    AbilityData? reload = UtilityScorer.FindReloadAbility(unit);
+                    if (reload != null)
+                    {
+                        return new PlannedAction
+                        {
+                            Kind = ActionKind.UseAbility,
+                            Ability = reload,
+                            Target = new TargetWrapper(unit),
+                            Score = 90f,
+                            Stage = 3,
+                            Reason = $"Stage3 Reload {primary.Name}"
+                        };
+                    }
+                }
+
+                // Check if we have an immediate offensive action available from current position
+                PlannedAction? offense = UtilityScorer.ScoreBestOffensiveAction(unit, enemies, threatMap, ctx.UsedAbilityGuids);
+
+                // If no offense is available yet (e.g. out of range / no LoS) and we haven't moved, move to best ThreatMap tile
+                if (offense == null && !ctx.HasMovedForPositioning && threatMap.BestTile != null && threatMap.BestTile.MpCost > 0.1f)
+                {
+                    ctx.HasMovedForPositioning = true;
+                    return new PlannedAction
+                    {
+                        Kind = ActionKind.Move,
+                        MoveTile = threatMap.BestTile,
+                        Score = 80f,
+                        Stage = 3,
+                        Reason = $"Stage3 Positioning to ThreatMap best tile (MP={threatMap.BestTile.MpCost:F1}, Score={threatMap.BestTile.TotalScore:F1})"
+                    };
+                }
+
+                // STAGE 4: Primary Offense, Heroic Acts & AoE
+                if (offense != null && offense.Score > 0f)
+                {
+                    if (offense.Kind == ActionKind.UseAbility)
+                    {
+                        ctx.HasAttackedThisTurn = true;
+                    }
+                    else if (offense.Kind == ActionKind.Move)
+                    {
+                        ctx.HasMovedForPositioning = true;
+                    }
+                    return offense;
+                }
+
+                // STAGE 5: Extra-Turn Delegation (Officer Bring It Down / Finest Hour)
+                PlannedAction? extraTurn = UtilityScorer.ScoreExtraTurnDelegation(unit, allies, ctx.UsedAbilityGuids);
+                if (extraTurn != null)
+                {
+                    return extraTurn;
+                }
+
+                // STAGE 6: Post-Attack Cover Retreat (spend leftover MP to enter better cover or leave danger)
+                float remainingMp = unit.CombatState?.ActionPointsBlue ?? 0f;
+                if (!ctx.HasRetreatedPostAttack && remainingMp >= 1.5f && currentTile != null && threatMap.BestTile != null && threatMap.BestTile != currentTile)
+                {
+                    float improvement = threatMap.BestTile.TotalScore - currentTile.TotalScore;
+                    if (improvement >= 12f)
+                    {
+                        ctx.HasRetreatedPostAttack = true;
+                        return new PlannedAction
+                        {
+                            Kind = ActionKind.Move,
+                            MoveTile = threatMap.BestTile,
+                            Score = improvement,
+                            Stage = 6,
+                            Reason = $"Stage6 Post-Attack Cover Retreat (+{improvement:F1} tile score, MP={threatMap.BestTile.MpCost:F1})"
+                        };
+                    }
+                }
+
+                return PlannedAction.End("No further profitable actions");
+            }
+            catch (Exception ex)
+            {
+                Main.Error($"PhasedTurnPlanner.PlanNextAction({unit.CharacterName})", ex);
+                return PlannedAction.End("Exception fallback");
+            }
+        }
+
+        private static TileScore? FindCurrentTile(ThreatMap map)
+        {
+            for (int i = 0; i < map.Tiles.Count; i++)
+            {
+                if (map.Tiles[i].MpCost <= 0.01f)
+                {
+                    return map.Tiles[i];
+                }
+            }
+            return null;
+        }
+    }
+}

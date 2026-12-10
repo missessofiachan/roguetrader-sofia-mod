@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Xml.Serialization;
+using FollowerAI.Brain;
 using FollowerAI.Core;
 using UnityModManagerNet;
 
@@ -12,6 +13,7 @@ namespace FollowerAI
         public string UnitKey = string.Empty;
         public string DisplayName = string.Empty;
         public bool AiEnabled = true;
+        public CombatRole RoleOverride = CombatRole.Auto;
     }
 
     public class Settings : UnityModManager.ModSettings
@@ -34,6 +36,7 @@ namespace FollowerAI
         public int HealThresholdPercent = 65;
         public int OutOfCombatHealThresholdPercent = 75;
         public int BladedancerMinHpPercent = 35;
+        public int HeroicActMinEnemies = 3;
         public int MaxActionsPerTurn = 15;
         public float TurnWatchdogSeconds = 8.0f;
         public bool VerboseLogging = true;
@@ -82,6 +85,50 @@ namespace FollowerAI
                 UnitKey = unitKey,
                 DisplayName = displayName,
                 AiEnabled = enabled
+            });
+        }
+
+        public CombatRole GetUnitRoleOverride(string unitKey)
+        {
+            if (string.IsNullOrEmpty(unitKey))
+            {
+                return CombatRole.Auto;
+            }
+
+            for (int i = 0; i < PerUnitOverrides.Count; i++)
+            {
+                if (string.Equals(PerUnitOverrides[i].UnitKey, unitKey, StringComparison.Ordinal))
+                {
+                    return PerUnitOverrides[i].RoleOverride;
+                }
+            }
+
+            return CombatRole.Auto;
+        }
+
+        public void SetUnitRoleOverride(string unitKey, string displayName, CombatRole role)
+        {
+            if (string.IsNullOrEmpty(unitKey))
+            {
+                return;
+            }
+
+            for (int i = 0; i < PerUnitOverrides.Count; i++)
+            {
+                if (string.Equals(PerUnitOverrides[i].UnitKey, unitKey, StringComparison.Ordinal))
+                {
+                    PerUnitOverrides[i].DisplayName = displayName;
+                    PerUnitOverrides[i].RoleOverride = role;
+                    return;
+                }
+            }
+
+            PerUnitOverrides.Add(new UnitOverrideEntry
+            {
+                UnitKey = unitKey,
+                DisplayName = displayName,
+                AiEnabled = true,
+                RoleOverride = role
             });
         }
 

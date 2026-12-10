@@ -173,6 +173,10 @@ namespace FollowerAI
                 Settings.BladedancerMinHpPercent = Mathf.RoundToInt(
                     GUILayout.HorizontalSlider(Settings.BladedancerMinHpPercent, 10f, 80f, GUILayout.Width(280)));
 
+                GUILayout.Label($"Heroic Act Minimum Enemies (or Boss): {Settings.HeroicActMinEnemies}");
+                Settings.HeroicActMinEnemies = Mathf.RoundToInt(
+                    GUILayout.HorizontalSlider(Settings.HeroicActMinEnemies, 1f, 8f, GUILayout.Width(280)));
+
                 GUILayout.Label($"Turn Watchdog Timeout: {Settings.TurnWatchdogSeconds:F1}s");
                 Settings.TurnWatchdogSeconds = Mathf.Round(
                     GUILayout.HorizontalSlider(Settings.TurnWatchdogSeconds, 3f, 20f, GUILayout.Width(280)) * 2f) / 2f;
