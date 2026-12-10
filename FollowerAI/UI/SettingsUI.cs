@@ -4,6 +4,7 @@ using System.Text;
 using FollowerAI.Brain;
 using FollowerAI.Concurrency;
 using FollowerAI.Core;
+using FollowerAI.Diagnostics;
 using FollowerAI.Items;
 using FollowerAI.SpaceCombat;
 using Kingmaker;
@@ -286,6 +287,11 @@ namespace FollowerAI.UI
             GUILayout.Space(8f);
             GUILayout.BeginHorizontal();
 
+            if (GUILayout.Button("Run Live Smoke Tests", GUILayout.Width(180f), GUILayout.Height(26f)))
+            {
+                LiveSmokeTestRunner.RunAll();
+            }
+
             if (GUILayout.Button("Dump Current Party Diagnostics to Log", GUILayout.Width(260f), GUILayout.Height(26f)))
             {
                 DumpPartyDiagnostics();
@@ -299,6 +305,11 @@ namespace FollowerAI.UI
             }
 
             GUILayout.EndHorizontal();
+
+            GUILayout.Space(8f);
+            GUILayout.BeginVertical("box");
+            GUILayout.Label(LiveSmokeTestRunner.LastReport);
+            GUILayout.EndVertical();
         }
 
         private static void DrawPerUnitOverrides()
