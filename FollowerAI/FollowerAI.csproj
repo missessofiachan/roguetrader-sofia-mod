@@ -53,6 +53,14 @@
       <HintPath>$(RTManagedDir)/Kingmaker.PubSubSystem.Core.Interfaces.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Kingmaker.EntitySystem.Stats.Base">
+      <HintPath>$(RTManagedDir)/Kingmaker.EntitySystem.Stats.Base.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UniRx">
+      <HintPath>$(RTManagedDir)/UniRx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Owlcat.Runtime.Core">
       <HintPath>$(RTManagedDir)/Owlcat.Runtime.Core.dll</HintPath>
       <Private>false</Private>

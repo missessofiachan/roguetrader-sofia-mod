@@ -19,11 +19,19 @@ namespace FollowerAI
         public bool GlobalAiEnabled = true;
         public ControlMode ActiveControlMode = ControlMode.SoloProtagonist;
         public bool SkyrimSoloExploration = true;
+
+        // Belt Consumable Economy permissions
         public bool AllowBeltMedkits = true;
-        public bool AllowBeltStimmsAndGrenades = false;
+        public bool AllowBeltStimms = false;
+        public bool AllowBeltGrenades = false;
+        public bool AllowLordCaptainBeltConsumables = false;
+        public int KeepReserveMedkits = 1;
+
         public bool AllowFriendlyFire = false;
 
+        // Thresholds & Safeguards
         public int HealThresholdPercent = 65;
+        public int OutOfCombatHealThresholdPercent = 75;
         public int BladedancerMinHpPercent = 35;
         public int MaxActionsPerTurn = 15;
         public float TurnWatchdogSeconds = 8.0f;

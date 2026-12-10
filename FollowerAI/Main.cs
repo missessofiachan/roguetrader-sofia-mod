@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using FollowerAI.Core;
+using FollowerAI.Exploration;
 using HarmonyLib;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
@@ -63,6 +64,8 @@ namespace FollowerAI
                 else
                 {
                     TurnOrchestrator.Reset("Mod disabled");
+                    SoloSelectionController.Reset();
+                    OutOfCombatTriage.Reset();
                     _harmony?.UnpatchAll(modEntry.Info.Id);
                     Log("Harmony patches removed.");
                 }
@@ -79,6 +82,8 @@ namespace FollowerAI
         private static void OnUpdate(UnityModManager.ModEntry modEntry, float dt)
         {
             Hotkeys.Update();
+            SoloSelectionController.Update();
+            OutOfCombatTriage.Update();
         }
 
         private static void OnGUI(UnityModManager.ModEntry modEntry)
@@ -129,9 +134,21 @@ namespace FollowerAI
                     Settings.AllowBeltMedkits,
                     " Allow companions to use equipped Medkits");
 
-                Settings.AllowBeltStimmsAndGrenades = GUILayout.Toggle(
-                    Settings.AllowBeltStimmsAndGrenades,
-                    " Allow companions to use equipped Stimms & Grenades");
+                Settings.AllowBeltStimms = GUILayout.Toggle(
+                    Settings.AllowBeltStimms,
+                    " Allow companions to use equipped Combat Stimms");
+
+                Settings.AllowBeltGrenades = GUILayout.Toggle(
+                    Settings.AllowBeltGrenades,
+                    " Allow companions to use equipped Grenades & Deployables");
+
+                Settings.AllowLordCaptainBeltConsumables = GUILayout.Toggle(
+                    Settings.AllowLordCaptainBeltConsumables,
+                    " Allow Lord Captain to use belt consumables (in Full Auto-Battler)");
+
+                GUILayout.Label($"Keep Reserve Medkits (Out-of-Combat Triage): {Settings.KeepReserveMedkits}");
+                Settings.KeepReserveMedkits = Mathf.RoundToInt(
+                    GUILayout.HorizontalSlider(Settings.KeepReserveMedkits, 0f, 5f, GUILayout.Width(280)));
 
                 Settings.AllowFriendlyFire = GUILayout.Toggle(
                     Settings.AllowFriendlyFire,
@@ -140,9 +157,13 @@ namespace FollowerAI
                 GUILayout.Space(8);
                 GUILayout.Label("<b>Thresholds & Anti-Softlock Safeguards</b>");
 
-                GUILayout.Label($"Heal Trigger HP Threshold: {Settings.HealThresholdPercent}%");
+                GUILayout.Label($"In-Combat Heal Trigger HP Threshold: {Settings.HealThresholdPercent}%");
                 Settings.HealThresholdPercent = Mathf.RoundToInt(
                     GUILayout.HorizontalSlider(Settings.HealThresholdPercent, 15f, 95f, GUILayout.Width(280)));
+
+                GUILayout.Label($"Out-of-Combat Triage HP Threshold: {Settings.OutOfCombatHealThresholdPercent}%");
+                Settings.OutOfCombatHealThresholdPercent = Mathf.RoundToInt(
+                    GUILayout.HorizontalSlider(Settings.OutOfCombatHealThresholdPercent, 25f, 95f, GUILayout.Width(280)));
 
                 GUILayout.Label($"Self-Damage Ability HP Floor (e.g., Kibellah): {Settings.BladedancerMinHpPercent}%");
                 Settings.BladedancerMinHpPercent = Mathf.RoundToInt(
