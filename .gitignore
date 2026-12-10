@@ -1,6 +1,6 @@
 # Build & NuGet artifacts
-FollowerAI/bin/
-FollowerAI/obj/
+**/bin/
+**/obj/
 FollowerAI/.nuget/
 
 # Decompiled game references & local DLLs
