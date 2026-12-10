@@ -35,6 +35,9 @@ namespace SofiasAISuite.Core
         private static bool _endTurnDispatched;
         private static TurnPlanContext _turnContext = new TurnPlanContext();
         private static PlannedAction? _pendingAction;
+        private static string? _lastDispatchedActionKey;
+        private static int _apBeforeLastAction;
+        private static float _mpBeforeLastAction;
 
         public static void Reset(string? reason = null)
         {
@@ -183,6 +186,18 @@ namespace SofiasAISuite.Core
                             return;
                         }
 
+                        // Zero-state-change loop guard: if an ability didn't spend AP or MP, mark it failed for this turn
+                        if (!string.IsNullOrEmpty(_lastDispatchedActionKey))
+                        {
+                            int curAp = unit.CombatState?.ActionPointsYellow ?? 0;
+                            float curMp = unit.CombatState?.ActionPointsBlue ?? 0f;
+                            if (curAp == _apBeforeLastAction && Math.Abs(curMp - _mpBeforeLastAction) < 0.01f)
+                            {
+                                _turnContext.FailedActionKeys.Add(_lastDispatchedActionKey!);
+                            }
+                            _lastDispatchedActionKey = null;
+                        }
+
                         // Re-evaluate live state after every completed action
                         State = OrchestratorState.Thinking;
                         break;
@@ -230,10 +245,14 @@ namespace SofiasAISuite.Core
                 case ActionKind.UseAbility:
                     if (action.Ability != null && action.Target != null)
                     {
+                        string guid = action.Ability.Blueprint?.AssetGuid ?? action.Ability.Name;
                         if (action.Ability.Blueprint != null)
                         {
-                            _turnContext.UsedAbilityGuids.Add(action.Ability.Blueprint.AssetGuid);
+                            _turnContext.UsedAbilityGuids.Add(guid);
                         }
+                        _apBeforeLastAction = unit.CombatState?.ActionPointsYellow ?? 0;
+                        _mpBeforeLastAction = unit.CombatState?.ActionPointsBlue ?? 0f;
+                        _lastDispatchedActionKey = $"{guid}::{action.Target.Entity?.UniqueId ?? "pt"}";
                         ArchMilitantVersatilityHandler.RecordAttackUsed(unit, action.Ability);
                         unit.Commands.Run(new UnitUseAbilityParams(action.Ability, action.Target));
                     }

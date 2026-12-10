@@ -34,11 +34,30 @@ namespace SofiasAISuite.Exploration
             _nextCheckRealtime = 0f;
         }
 
+        public static void TriggerManualTriage()
+        {
+            try
+            {
+                Game? game = Game.Instance;
+                if (game?.Player == null || game.Player.IsInCombat || game.TurnController?.TurnBasedModeActive == true)
+                {
+                    return;
+                }
+
+                RunTriagePass(game);
+            }
+            catch (Exception ex)
+            {
+                Main.Error("OutOfCombatTriage.TriggerManualTriage()", ex);
+            }
+        }
+
         public static void Update()
         {
             try
             {
-                if (!Main.IsEnabled || Main.Settings == null || ControlModeState.IsPaused || !Main.Settings.SkyrimSoloExploration)
+                bool triageEnabled = Main.SuiteSettings?.Exploration?.EnableOutOfCombatTriage ?? (Main.Settings?.SkyrimSoloExploration == true);
+                if (!Main.IsEnabled || Main.Settings == null || ControlModeState.IsPaused || !triageEnabled)
                 {
                     return;
                 }

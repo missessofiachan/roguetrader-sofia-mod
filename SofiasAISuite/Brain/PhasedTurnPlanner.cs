@@ -13,6 +13,7 @@ namespace SofiasAISuite.Brain
     public sealed class TurnPlanContext
     {
         public HashSet<string> UsedAbilityGuids { get; } = new HashSet<string>();
+        public HashSet<string> FailedActionKeys { get; } = new HashSet<string>();
         public bool HasMovedForPositioning { get; set; }
         public bool HasRetreatedPostAttack { get; set; }
         public bool HasSwappedWeapon { get; set; }
@@ -116,15 +117,19 @@ namespace SofiasAISuite.Brain
                 // If no offense is available yet (e.g. out of range / no LoS) and we haven't moved, move to best ThreatMap tile
                 if (offense == null && !ctx.HasMovedForPositioning && threatMap.BestTile != null && threatMap.BestTile.MpCost > 0.1f)
                 {
-                    ctx.HasMovedForPositioning = true;
-                    return new PlannedAction
+                    PlannedAction? posMove = ApplyHandlers(handlerCtx, new PlannedAction
                     {
                         Kind = ActionKind.Move,
                         MoveTile = threatMap.BestTile,
                         Score = 80f,
                         Stage = 3,
                         Reason = $"Stage3 Positioning to ThreatMap best tile (MP={threatMap.BestTile.MpCost:F1}, Score={threatMap.BestTile.TotalScore:F1})"
-                    };
+                    });
+                    if (posMove != null)
+                    {
+                        ctx.HasMovedForPositioning = true;
+                        return posMove;
+                    }
                 }
 
                 // STAGE 4: Primary Offense, Heroic Acts & AoE
@@ -155,15 +160,19 @@ namespace SofiasAISuite.Brain
                     float improvement = threatMap.BestTile.TotalScore - currentTile.TotalScore;
                     if (improvement >= 12f)
                     {
-                        ctx.HasRetreatedPostAttack = true;
-                        return new PlannedAction
+                        PlannedAction? retreat = ApplyHandlers(handlerCtx, new PlannedAction
                         {
                             Kind = ActionKind.Move,
                             MoveTile = threatMap.BestTile,
                             Score = improvement,
                             Stage = 6,
                             Reason = $"Stage6 Post-Attack Cover Retreat (+{improvement:F1} tile score, MP={threatMap.BestTile.MpCost:F1})"
-                        };
+                        });
+                        if (retreat != null)
+                        {
+                            ctx.HasRetreatedPostAttack = true;
+                            return retreat;
+                        }
                     }
                 }
 
@@ -181,6 +190,16 @@ namespace SofiasAISuite.Brain
             if (candidate == null)
             {
                 return null;
+            }
+
+            if (candidate.Kind == ActionKind.UseAbility && candidate.Ability != null && candidate.Target != null)
+            {
+                string guid = candidate.Ability.Blueprint?.AssetGuid ?? candidate.Ability.Name;
+                string key = $"{guid}::{candidate.Target.Entity?.UniqueId ?? "pt"}";
+                if (ctx.PlanContext.FailedActionKeys.Contains(key))
+                {
+                    return null;
+                }
             }
 
             var list = new List<ScoredAction> { new ScoredAction(candidate) };

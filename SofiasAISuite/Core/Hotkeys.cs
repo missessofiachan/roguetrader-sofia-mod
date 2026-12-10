@@ -29,7 +29,25 @@ namespace SofiasAISuite.Core
                 if (Input.GetKeyDown(KeyCode.F10))
                 {
                     Main.Settings.ShowCombatOverlayHUD = !Main.Settings.ShowCombatOverlayHUD;
-                    Notify($"Follower AI Tactical HUD: {(Main.Settings.ShowCombatOverlayHUD ? "SHOWN" : "HIDDEN")}");
+                    Notify($"Sofia's AI Suite Tactical HUD: {(Main.Settings.ShowCombatOverlayHUD ? "SHOWN" : "HIDDEN")}");
+                }
+
+                if (Input.GetKeyDown(KeyCode.F7))
+                {
+                    SofiasAISuite.Exploration.OutOfCombatTriage.TriggerManualTriage();
+                }
+
+                if ((Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && Input.GetKeyDown(KeyCode.End))
+                {
+                    var tc = Kingmaker.Game.Instance?.TurnController;
+                    if (tc != null && tc.TurnBasedModeActive && tc.IsPlayerTurn)
+                    {
+                        TurnOrchestrator.Reset("Emergency Force End Turn (Ctrl+End)");
+                        SofiasAISuite.Concurrency.WaveOrchestrator.Reset("Emergency Force End Turn (Ctrl+End)");
+                        SofiasAISuite.SpaceCombat.SpaceCombatOrchestrator.Reset("Emergency Force End Turn (Ctrl+End)");
+                        tc.RequestEndTurn();
+                        Notify("Sofia's AI Suite: Force-ended current AI turn (Ctrl+End)");
+                    }
                 }
             }
             catch (Exception ex)
