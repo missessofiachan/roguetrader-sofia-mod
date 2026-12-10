@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using FollowerAI.Handlers;
 using FollowerAI.Spatial;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
@@ -34,9 +35,10 @@ namespace FollowerAI.Brain
                 List<BaseUnitEntity> allies = Game.Instance?.Player?.PartyAndPets ?? new List<BaseUnitEntity> { unit };
                 ThreatMap threatMap = ThreatMap.Build(unit);
                 threatMap.LogTopCandidates(3);
+                var handlerCtx = new HandlerTurnContext(unit, role, enemies, allies, threatMap, ctx);
 
                 // STAGE 1: Survival & Emergency Triage
-                PlannedAction? survival = UtilityScorer.ScoreBestSurvivalAction(unit, allies, ctx.UsedAbilityGuids);
+                PlannedAction? survival = ApplyHandlers(handlerCtx, UtilityScorer.ScoreBestSurvivalAction(unit, allies, ctx.UsedAbilityGuids));
                 if (survival != null)
                 {
                     return survival;
@@ -46,21 +48,25 @@ namespace FollowerAI.Brain
                 TileScore? currentTile = FindCurrentTile(threatMap);
                 if (!ctx.HasMovedForPositioning && currentTile != null && currentTile.HazardPenalty < -10f && threatMap.BestTile != null && threatMap.BestTile != currentTile)
                 {
-                    ctx.HasMovedForPositioning = true;
-                    return new PlannedAction
+                    PlannedAction? escape = ApplyHandlers(handlerCtx, new PlannedAction
                     {
                         Kind = ActionKind.Move,
                         MoveTile = threatMap.BestTile,
                         Score = 150f,
                         Stage = 1,
                         Reason = "Stage1 Escaping damaging hazard AoE"
-                    };
+                    });
+                    if (escape != null)
+                    {
+                        ctx.HasMovedForPositioning = true;
+                        return escape;
+                    }
                 }
 
                 // STAGE 2: Pre-Offense Setup & Buffs (before attacking)
                 if (!ctx.HasAttackedThisTurn)
                 {
-                    PlannedAction? setup = UtilityScorer.ScoreBestPreOffenseSetup(unit, role, enemies, allies, ctx.UsedAbilityGuids);
+                    PlannedAction? setup = ApplyHandlers(handlerCtx, UtilityScorer.ScoreBestPreOffenseSetup(unit, role, enemies, allies, ctx.UsedAbilityGuids));
                     if (setup != null)
                     {
                         return setup;
@@ -105,7 +111,7 @@ namespace FollowerAI.Brain
                 }
 
                 // Check if we have an immediate offensive action available from current position
-                PlannedAction? offense = UtilityScorer.ScoreBestOffensiveAction(unit, enemies, threatMap, ctx.UsedAbilityGuids);
+                PlannedAction? offense = ApplyHandlers(handlerCtx, UtilityScorer.ScoreBestOffensiveAction(unit, enemies, threatMap, ctx.UsedAbilityGuids));
 
                 // If no offense is available yet (e.g. out of range / no LoS) and we haven't moved, move to best ThreatMap tile
                 if (offense == null && !ctx.HasMovedForPositioning && threatMap.BestTile != null && threatMap.BestTile.MpCost > 0.1f)
@@ -168,6 +174,24 @@ namespace FollowerAI.Brain
                 Main.Error($"PhasedTurnPlanner.PlanNextAction({unit.CharacterName})", ex);
                 return PlannedAction.End("Exception fallback");
             }
+        }
+
+        private static PlannedAction? ApplyHandlers(HandlerTurnContext ctx, PlannedAction? candidate)
+        {
+            if (candidate == null)
+            {
+                return null;
+            }
+
+            var list = new List<ScoredAction> { new ScoredAction(candidate) };
+            MechanicHandlerRegistry.ApplyAll(ctx, list);
+            if (list[0].IsBlocked || list[0].Action.Score <= 0f)
+            {
+                Main.LogVerbose($"[Handlers] Blocked/dropped '{candidate.Reason}': {list[0].BlockReason}");
+                return null;
+            }
+
+            return list[0].Action;
         }
 
         private static TileScore? FindCurrentTile(ThreatMap map)

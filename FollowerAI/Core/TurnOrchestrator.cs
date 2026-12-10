@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using FollowerAI.Brain;
+using FollowerAI.Handlers;
 using FollowerAI.Spatial;
 using HarmonyLib;
 using Kingmaker.Controllers.TurnBased;
@@ -214,6 +215,7 @@ namespace FollowerAI.Core
                         {
                             _turnContext.UsedAbilityGuids.Add(action.Ability.Blueprint.AssetGuid);
                         }
+                        ArchMilitantVersatilityHandler.RecordAttackUsed(unit, action.Ability);
                         unit.Commands.Run(new UnitUseAbilityParams(action.Ability, action.Target));
                     }
                     break;

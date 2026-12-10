@@ -36,6 +36,8 @@ namespace FollowerAI
         public int HealThresholdPercent = 65;
         public int OutOfCombatHealThresholdPercent = 75;
         public int BladedancerMinHpPercent = 35;
+        public int MaxVeilDegradation = 15;
+        public bool AllowUnsanctionedRisk = false;
         public int HeroicActMinEnemies = 3;
         public int MaxActionsPerTurn = 15;
         public float TurnWatchdogSeconds = 8.0f;

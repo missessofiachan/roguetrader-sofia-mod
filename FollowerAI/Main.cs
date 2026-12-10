@@ -173,6 +173,14 @@ namespace FollowerAI
                 Settings.BladedancerMinHpPercent = Mathf.RoundToInt(
                     GUILayout.HorizontalSlider(Settings.BladedancerMinHpPercent, 10f, 80f, GUILayout.Width(280)));
 
+                GUILayout.Label($"Max Veil Degradation Threshold: {Settings.MaxVeilDegradation}");
+                Settings.MaxVeilDegradation = Mathf.RoundToInt(
+                    GUILayout.HorizontalSlider(Settings.MaxVeilDegradation, 5f, 20f, GUILayout.Width(280)));
+
+                Settings.AllowUnsanctionedRisk = GUILayout.Toggle(
+                    Settings.AllowUnsanctionedRisk,
+                    " Allow Unsanctioned Psyker Perils Risk above Veil threshold");
+
                 GUILayout.Label($"Heroic Act Minimum Enemies (or Boss): {Settings.HeroicActMinEnemies}");
                 Settings.HeroicActMinEnemies = Mathf.RoundToInt(
                     GUILayout.HorizontalSlider(Settings.HeroicActMinEnemies, 1f, 8f, GUILayout.Width(280)));
