@@ -1,11 +1,11 @@
 # Build & NuGet artifacts
 **/bin/
 **/obj/
-FollowerAI/.nuget/
+SofiasAISuite/.nuget/
 
 # Decompiled game references & local DLLs
-FollowerAI/refs/
-FollowerAI/lib/
+SofiasAISuite/refs/
+SofiasAISuite/lib/
 
 # IDE / OS
 .vs/

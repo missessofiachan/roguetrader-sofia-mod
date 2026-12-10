@@ -1,0 +1,130 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net481</TargetFramework>
+    <AssemblyName>SofiasAISuite</AssemblyName>
+    <RootNamespace>SofiasAISuite</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);refs/**</DefaultItemExcludes>
+
+    <!-- Override these via CLI (-p:RTGameDir=...) or a local Directory.Build.props -->
+    <RTGameDir Condition="'$(RTGameDir)' == ''">/var/mnt/nvme-game-1/SteamLibrary/steamapps/common/Warhammer 40,000 Rogue Trader</RTGameDir>
+    <RTManagedDir>$(RTGameDir)/WH40KRT_Data/Managed</RTManagedDir>
+    <RTModDir Condition="'$(RTModDir)' == ''">$(HOME)/.local/share/Steam/steamapps/compatdata/2186680/pfx/drive_c/users/steamuser/AppData/LocalLow/Owlcat Games/Warhammer 40000 Rogue Trader/UnityModManager</RTModDir>
+    <AutoDeploy Condition="'$(AutoDeploy)' == ''">true</AutoDeploy>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Enables net481 compilation on Linux and Windows alike -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- Exposes private/internal Rogue Trader members at compile time -->
+    <PackageReference Include="Krafs.Publicizer" Version="2.2.1" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Publicize Include="Code;RogueTrader.GameCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Built-in UMM & Harmony references (NEVER copy to mod output) -->
+    <Reference Include="UnityModManager">
+      <HintPath>lib/umm/UnityModManager.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>lib/umm/0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+
+    <!-- Core Rogue Trader & Owlcat assemblies -->
+    <Reference Include="Code">
+      <HintPath>$(RTManagedDir)/Code.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="RogueTrader.GameCore">
+      <HintPath>$(RTManagedDir)/RogueTrader.GameCore.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Kingmaker.PubSubSystem.Core.Interfaces">
+      <HintPath>$(RTManagedDir)/Kingmaker.PubSubSystem.Core.Interfaces.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Kingmaker.EntitySystem.Stats.Base">
+      <HintPath>$(RTManagedDir)/Kingmaker.EntitySystem.Stats.Base.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UniRx">
+      <HintPath>$(RTManagedDir)/UniRx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="AstarPathfindingProject">
+      <HintPath>$(RTManagedDir)/AstarPathfindingProject.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Kingmaker.Enums">
+      <HintPath>$(RTManagedDir)/Kingmaker.Enums.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Kingmaker.UnitLogic.Enums">
+      <HintPath>$(RTManagedDir)/Kingmaker.UnitLogic.Enums.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="StateHasher">
+      <HintPath>$(RTManagedDir)/StateHasher.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Owlcat.Runtime.Core">
+      <HintPath>$(RTManagedDir)/Owlcat.Runtime.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Owlcat.Runtime.UI">
+      <HintPath>$(RTManagedDir)/Owlcat.Runtime.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(RTManagedDir)/Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+
+    <!-- Unity Engine modules for IMGUI settings panel and hotkeys -->
+    <Reference Include="UnityEngine">
+      <HintPath>$(RTManagedDir)/UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(RTManagedDir)/UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(RTManagedDir)/UnityEngine.IMGUIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>$(RTManagedDir)/UnityEngine.InputLegacyModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SofiasAISuite.Core\SofiasAISuite.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Info.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Deploy only the mod DLL and Info.json to Rogue Trader's UMM folder -->
+  <Target Name="DeployMod" AfterTargets="Build" Condition="'$(AutoDeploy)' == 'true' And Exists('$(RTModDir)')">
+    <PropertyGroup>
+      <ModInstallPath>$(RTModDir)/$(AssemblyName)</ModInstallPath>
+    </PropertyGroup>
+    <MakeDir Directories="$(ModInstallPath)" />
+    <Copy SourceFiles="$(TargetPath);Info.json" DestinationFolder="$(ModInstallPath)" SkipUnchangedFiles="true" />
+    <Message Text="Deployed $(AssemblyName) to $(ModInstallPath)" Importance="high" />
+  </Target>
+
+</Project>

@@ -1,0 +1,12 @@
+{
+  "Id": "SofiasAISuite",
+  "DisplayName": "Sofia's AI Suite",
+  "Author": "Sofia",
+  "Version": "1.0.0",
+  "ManagerVersion": "0.27.0",
+  "Requirements": [],
+  "AssemblyName": "SofiasAISuite.dll",
+  "EntryMethod": "SofiasAISuite.Main.Load",
+  "HomePage": "",
+  "Repository": ""
+}
