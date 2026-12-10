@@ -61,6 +61,10 @@
       <HintPath>$(RTManagedDir)/UniRx.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="AstarPathfindingProject">
+      <HintPath>$(RTManagedDir)/AstarPathfindingProject.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Owlcat.Runtime.Core">
       <HintPath>$(RTManagedDir)/Owlcat.Runtime.Core.dll</HintPath>
       <Private>false</Private>

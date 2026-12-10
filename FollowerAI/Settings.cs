@@ -28,6 +28,7 @@ namespace FollowerAI
         public int KeepReserveMedkits = 1;
 
         public bool AllowFriendlyFire = false;
+        public bool AllowGrazingShots = false;
 
         // Thresholds & Safeguards
         public int HealThresholdPercent = 65;

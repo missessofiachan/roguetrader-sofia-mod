@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using FollowerAI.Spatial;
 using HarmonyLib;
 using Kingmaker;
 using Kingmaker.Controllers.TurnBased;
@@ -308,6 +309,10 @@ namespace FollowerAI.Core
             sb.AppendLine($"  Usable Abilities ({usableAbilities.Count}): {(usableAbilities.Count > 0 ? string.Join(", ", usableAbilities) : "None")}");
 
             Main.Log(sb.ToString());
+
+            // Phase 3 Spatial Reasoning diagnostic: log top 3 candidate tiles and factor breakdowns
+            ThreatMap threatMap = ThreatMap.Build(unit);
+            threatMap.LogTopCandidates(3);
         }
     }
 

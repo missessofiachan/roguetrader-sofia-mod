@@ -154,6 +154,10 @@ namespace FollowerAI
                     Settings.AllowFriendlyFire,
                     " Allow AoE / Burst friendly fire");
 
+                Settings.AllowGrazingShots = GUILayout.Toggle(
+                    Settings.AllowGrazingShots,
+                    " Allow Grazing Shots (negligible <10% HP friendly splash)");
+
                 GUILayout.Space(8);
                 GUILayout.Label("<b>Thresholds & Anti-Softlock Safeguards</b>");
 
