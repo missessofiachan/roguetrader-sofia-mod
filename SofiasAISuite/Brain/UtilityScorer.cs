@@ -367,7 +367,7 @@ namespace SofiasAISuite.Brain
                     continue;
                 }
 
-                if (!data.Blueprint.IsWeaponAbility && !data.Blueprint.IsGrenade && !IsDirectDamageBlueprint(data.Blueprint) && !data.IsHeroicAct)
+                if (data.Weapon == null && !data.Blueprint.IsWeaponAbility && !data.Blueprint.IsGrenade && !IsDirectDamageBlueprint(data.Blueprint) && !data.IsHeroicAct)
                 {
                     continue;
                 }

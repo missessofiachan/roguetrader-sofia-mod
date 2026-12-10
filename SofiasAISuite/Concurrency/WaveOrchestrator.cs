@@ -329,19 +329,9 @@ namespace SofiasAISuite.Concurrency
                         WaveReservationLedger.ReserveTile(unit, action.MoveTile.Node);
 
                         float maxMp = unit.CombatState?.ActionPointsBlue ?? 0f;
-                        WarhammerPathPlayer path = PathfindingService.Instance.ConstructWhPlayerPath(
-                            unit.MovementAgent,
-                            unit.Position,
-                            maxMp,
-                            destination: action.MoveTile.Position,
-                            targetEntity: null,
-                            ignoreThreateningAreaCost: false,
-                            ignoreBlockers: false);
-
-                        PathfindingService.Instance.FindPath_Blocking(path, new PathfindingService.Options());
-                        if (path?.vectorPath != null && path.vectorPath.Count > 1)
+                        ForcedPath? forced = PathBuilder.BuildCombatMovePath(unit, action.MoveTile.Node, maxMp);
+                        if (forced != null)
                         {
-                            ForcedPath forced = ForcedPath.Construct(path.vectorPath);
                             unit.Commands.Run(new UnitMoveToProperParams(forced, 1f));
                         }
                     }
