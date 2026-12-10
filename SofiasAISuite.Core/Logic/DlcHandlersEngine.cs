@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SofiasAISuite.Core.Brain;
 using SofiasAISuite.Core.Settings;
 using SofiasAISuite.Core.Snapshots;
 
@@ -51,7 +52,8 @@ namespace SofiasAISuite.Core.Logic
         {
             foreach (var c in candidates)
             {
-                if (c.Ability.IsSelfDamage && unit.HpPercent <= settings.BladedancerMinHpPercent)
+                if (c.Ability.IsSelfDamage && !AbilityCorrectnessGuard.CanPayHpCost(
+                    unit.Hp, unit.MaxHp, c.Ability.SelfDamageCost, settings.BladedancerMinHpPercent))
                 {
                     c.IsBlocked = true;
                     c.Score = float.MinValue;
@@ -72,7 +74,8 @@ namespace SofiasAISuite.Core.Logic
 
         public static bool ShouldFamiliarInheritOwnerAi(UnitSnapshot familiar, UnitSnapshot owner, CoreSettings settings, bool isPaused)
         {
-            if (familiar.IsPet && familiar.MasterUnitId == owner.UniqueId)
+            if (isPaused || !settings.GlobalAiEnabled || !familiar.IsInPlayerParty || !familiar.IsAlive) return false;
+            if (settings.FamiliarsInheritOwnerAiToggle && familiar.IsPet && familiar.MasterUnitId == owner.UniqueId)
             {
                 return ControlEvaluator.ShouldAiControl(owner, settings, isPaused, isSpaceCombat: false);
             }

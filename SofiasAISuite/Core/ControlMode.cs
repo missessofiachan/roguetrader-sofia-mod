@@ -45,6 +45,9 @@ namespace SofiasAISuite.Core
         }
 
         public static bool ShouldAiControlUnit(BaseUnitEntity? unit)
+            => ShouldAiControlUnit(unit, 0);
+
+        private static bool ShouldAiControlUnit(BaseUnitEntity? unit, int ownerDepth)
         {
             if (unit == null || !Main.IsEnabled || Main.Settings == null)
             {
@@ -64,6 +67,16 @@ namespace SofiasAISuite.Core
             if (!unit.IsInPlayerParty)
             {
                 return false;
+            }
+
+            if (Main.SuiteSettings?.Dlc?.FamiliarsInheritOwnerAiToggle == true && unit.IsPet && unit.Master != null)
+            {
+                if (ownerDepth >= 16)
+                {
+                    Main.Log($"[Control] Familiar ownership chain too deep for {unit.CharacterName}; yielding control.");
+                    return false;
+                }
+                return ShouldAiControlUnit(unit.Master, ownerDepth + 1);
             }
 
             switch (Main.Settings.ActiveControlMode)

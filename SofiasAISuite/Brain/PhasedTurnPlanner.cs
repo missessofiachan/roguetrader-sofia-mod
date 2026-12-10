@@ -72,6 +72,17 @@ namespace SofiasAISuite.Brain
                     {
                         return setup;
                     }
+
+                    if (!SofiasAISuite.Concurrency.WaveOrchestrator.IsWaveActive
+                        && Main.SuiteSettings.CombatGlobal.PartySynergyStrength > 0f)
+                    {
+                        PlannedAction? delegation = UtilityScorer.ScoreExtraTurnDelegation(unit, allies, ctx.UsedAbilityGuids);
+                        if (delegation != null && delegation.Score > 80f)
+                        {
+                            delegation = ApplyHandlers(handlerCtx, delegation);
+                            if (delegation != null) return delegation;
+                        }
+                    }
                 }
 
                 // STAGE 3: Weapon Swap, Reload & Tactical Positioning

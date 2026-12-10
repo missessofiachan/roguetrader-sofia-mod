@@ -6,11 +6,38 @@ using SofiasAISuite.Core.Snapshots;
 
 namespace SofiasAISuite.Core.Logic
 {
+    public sealed class ProjectedDamageLedger
+    {
+        private readonly Dictionary<string, int> _damage = new Dictionary<string, int>();
+
+        public void Add(string enemyId, int damage)
+        {
+            if (string.IsNullOrEmpty(enemyId)) throw new ArgumentException("Enemy ID is required.", nameof(enemyId));
+            if (damage <= 0) throw new ArgumentOutOfRangeException(nameof(damage));
+            _damage[enemyId] = (_damage.TryGetValue(enemyId, out int current) ? current : 0) + damage;
+        }
+
+        public void Release(string enemyId, int damage)
+        {
+            if (string.IsNullOrEmpty(enemyId)) throw new ArgumentException("Enemy ID is required.", nameof(enemyId));
+            if (damage <= 0) throw new ArgumentOutOfRangeException(nameof(damage));
+            if (!_damage.TryGetValue(enemyId, out int current) || damage > current)
+                throw new InvalidOperationException("Projected damage reservation does not exist.");
+            if (damage == current) _damage.Remove(enemyId);
+            else _damage[enemyId] = current - damage;
+        }
+
+        public int Get(string enemyId)
+            => _damage.TryGetValue(enemyId, out int damage) ? damage : 0;
+
+        public void Clear() => _damage.Clear();
+    }
+
     public sealed class CoreReservationLedger
     {
         private readonly ITimeProvider _time;
         private readonly HashSet<(int X, int Y)> _reservedTiles = new HashSet<(int, int)>();
-        private readonly Dictionary<string, int> _projectedDamage = new Dictionary<string, int>();
+        private readonly ProjectedDamageLedger _projectedDamage = new ProjectedDamageLedger();
         private readonly HashSet<string> _supportLocks = new HashSet<string>();
         private readonly Dictionary<(int X, int Y), float> _hotLanes = new Dictionary<(int, int), float>();
 
@@ -18,6 +45,15 @@ namespace SofiasAISuite.Core.Logic
 
         public void ReserveTile(int x, int y, int width = 1, int height = 1)
         {
+            if (!TryReserveTile(x, y, width, height))
+                throw new InvalidOperationException("The tile footprint is already reserved.");
+        }
+
+        public bool TryReserveTile(int x, int y, int width = 1, int height = 1)
+        {
+            if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
+            if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
+            if (IsFootprintReserved(x, y, width, height)) return false;
             for (int dx = 0; dx < width; dx++)
             {
                 for (int dy = 0; dy < height; dy++)
@@ -25,18 +61,31 @@ namespace SofiasAISuite.Core.Logic
                     _reservedTiles.Add((x + dx, y + dy));
                 }
             }
+            return true;
         }
 
         public bool IsTileReserved(int x, int y) => _reservedTiles.Contains((x, y));
 
+        public bool IsFootprintReserved(int x, int y, int width = 1, int height = 1)
+        {
+            if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
+            if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
+            for (int dx = 0; dx < width; dx++)
+                for (int dy = 0; dy < height; dy++)
+                    if (IsTileReserved(x + dx, y + dy)) return true;
+            return false;
+        }
+
         public void AddProjectedDamage(string enemyId, int damage)
         {
-            _projectedDamage[enemyId] = (_projectedDamage.TryGetValue(enemyId, out int cur) ? cur : 0) + damage;
+            _projectedDamage.Add(enemyId, damage);
         }
+
+        public void ReleaseProjectedDamage(string enemyId, int damage) => _projectedDamage.Release(enemyId, damage);
 
         public int GetEffectiveHp(UnitSnapshot enemy)
         {
-            int proj = _projectedDamage.TryGetValue(enemy.UniqueId, out int d) ? d : 0;
+            int proj = _projectedDamage.Get(enemy.UniqueId);
             return Math.Max(0, enemy.Hp - proj);
         }
 

@@ -18,12 +18,15 @@ namespace SofiasAISuite.Tests
             original.General.TogglePauseHotkey = "F6";
             original.Exploration.ReserveMedkitsPerUnit = 2;
             original.CombatGlobal.KillBonusWeight = 2.25f;
+            original.CombatGlobal.PartySynergyStrength = 1.7f;
+            original.CombatGlobal.SynergyMicroOrderingInWaves = false;
             original.Dlc.MaxVeilDegradationThreshold = 12;
             original.HudAndPacing.AiTurnAnimationSpeedMultiplier = 3.0f;
             original.SpaceCombat.EnableSpaceCombatAI = true;
             original.SpaceCombat.SpaceTacticalStance = SpaceStance.BroadsideBrawler;
             original.WaveConcurrency.WaveMode = WaveMode.ModeB_LordCaptainThenSquad;
             original.Diagnostics.LogWaves = false;
+            original.Diagnostics.LogMissedOpportunities = true;
 
             var profile = new UnitTacticalProfile
             {
@@ -44,12 +47,15 @@ namespace SofiasAISuite.Tests
             Assert.Equal("F6", restored.General.TogglePauseHotkey);
             Assert.Equal(2, restored.Exploration.ReserveMedkitsPerUnit);
             Assert.Equal(2.25f, restored.CombatGlobal.KillBonusWeight);
+            Assert.Equal(1.7f, restored.CombatGlobal.PartySynergyStrength);
+            Assert.False(restored.CombatGlobal.SynergyMicroOrderingInWaves);
             Assert.Equal(12, restored.Dlc.MaxVeilDegradationThreshold);
             Assert.Equal(3.0f, restored.HudAndPacing.AiTurnAnimationSpeedMultiplier);
             Assert.True(restored.SpaceCombat.EnableSpaceCombatAI);
             Assert.Equal(SpaceStance.BroadsideBrawler, restored.SpaceCombat.SpaceTacticalStance);
             Assert.Equal(WaveMode.ModeB_LordCaptainThenSquad, restored.WaveConcurrency.WaveMode);
             Assert.False(restored.Diagnostics.LogWaves);
+            Assert.True(restored.Diagnostics.LogMissedOpportunities);
 
             Assert.True(restored.UnitProfiles.ContainsKey("argenta-1"));
             Assert.Equal(AbilityRule.Blocked, restored.UnitProfiles["argenta-1"].GetAbilityRule("guid-grenade"));
@@ -70,6 +76,9 @@ namespace SofiasAISuite.Tests
             Assert.NotNull(migrated.UnitProfiles);
             Assert.Equal(15, migrated.Dlc.MaxVeilDegradationThreshold);
             Assert.Equal(14.0f, migrated.WaveConcurrency.WaveWatchdogSeconds);
+            Assert.Equal(1.25f, migrated.CombatGlobal.PartySynergyStrength);
+            Assert.True(migrated.CombatGlobal.SynergyMicroOrderingInWaves);
+            Assert.False(migrated.Diagnostics.LogMissedOpportunities);
         }
 
         [Fact]

@@ -58,6 +58,11 @@ namespace SofiasAISuite.Concurrency
                 return false;
             }
 
+            if (turnController.CurrentUnit?.Initiative?.InterruptingOrder > 0)
+            {
+                return true;
+            }
+
             if (waveLeadUnit != null && turnController.CurrentUnit != null && turnController.CurrentUnit != waveLeadUnit)
             {
                 return true;

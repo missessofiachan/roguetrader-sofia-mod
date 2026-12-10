@@ -73,6 +73,24 @@ namespace SofiasAISuite.Handlers
             new ArchMilitantVersatilityHandler()
         };
 
+        public static List<string> GetEligibleHandlerNames(BaseUnitEntity unit)
+        {
+            var names = new List<string>();
+            foreach (IMechanicHandler handler in Handlers)
+            {
+                try
+                {
+                    if (handler.AppliesTo(unit)) names.Add(handler.Name);
+                }
+                catch (Exception ex)
+                {
+                    Main.Error($"MechanicHandler '{handler.Name}' eligibility failed for {unit.CharacterName}", ex);
+                    names.Add(handler.Name + " (error)");
+                }
+            }
+            return names;
+        }
+
         public static void ApplyAll(HandlerTurnContext ctx, List<ScoredAction> candidates)
         {
             if (ctx?.Unit == null || candidates == null || candidates.Count == 0)

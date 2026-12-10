@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using SofiasAISuite.Brain;
 using SofiasAISuite.Core;
+using SofiasAISuite.Core.Brain;
+using SofiasAISuite.Core.Logic;
 using SofiasAISuite.Items;
 using Kingmaker;
 using Kingmaker.Blueprints;
@@ -16,6 +19,7 @@ using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Mechanics.Actions;
 using Kingmaker.Utility;
 using UnityEngine;
+using AbilityTag = SofiasAISuite.Core.Brain.AbilityTag;
 
 namespace SofiasAISuite.Exploration
 {
@@ -23,7 +27,6 @@ namespace SofiasAISuite.Exploration
     {
         private const float PostCombatDelaySeconds = 1.5f;
         private const float ExplorationCheckIntervalSeconds = 2.0f;
-        private const float EmergencyHpPercent = 35f;
 
         private static bool _wasInGroundCombat;
         private static float _nextCheckRealtime;
@@ -137,7 +140,8 @@ namespace SofiasAISuite.Exploration
                 return;
             }
 
-            bool isEmergency = patientHasFreshInjury || patientHpPct < EmergencyHpPercent;
+            bool isEmergency = MedkitReservePolicy.IsEmergency(
+                patientHpPct, patientHasFreshInjury, Main.SuiteSettings.Exploration.EmergencyMedkitBypassPercent);
 
             // 1. Prioritize free/renewable healing abilities first
             if (TryUseFreeHealingAbility(party, patient, patientHasFreshInjury))
@@ -219,7 +223,8 @@ namespace SofiasAISuite.Exploration
                         continue;
                     }
 
-                    if (!IsFreeHealAbility(data.Blueprint, needsInjuryRemoval))
+                    if (!IsFreeHealAbility(data.Blueprint, needsInjuryRemoval,
+                        patient.Health != null && patient.Health.HitPointsLeft < patient.Health.MaxHitPoints))
                     {
                         continue;
                     }
@@ -268,7 +273,7 @@ namespace SofiasAISuite.Exploration
                 }
 
                 int totalMedkits = BeltConsumableScanner.CountTotalMedkitUses(candidate);
-                if (!isEmergency && totalMedkits <= Main.Settings.KeepReserveMedkits)
+                if (!MedkitReservePolicy.CanSpend(totalMedkits, Main.Settings.KeepReserveMedkits, isEmergency))
                 {
                     continue;
                 }
@@ -286,7 +291,10 @@ namespace SofiasAISuite.Exploration
                         continue;
                     }
 
-                    if (needsInjuryRemoval && !info.RemovesInjuries && !info.HealsHp)
+                    if (!AbilityCorrectnessGuard.HelpsPatient(
+                        info.HealsHp, info.HealsWounds,
+                        patient.Health != null && patient.Health.HitPointsLeft < patient.Health.MaxHitPoints,
+                        needsInjuryRemoval))
                     {
                         continue;
                     }
@@ -328,44 +336,11 @@ namespace SofiasAISuite.Exploration
             return unit.Stats?.GetStatOptional(StatType.SkillMedicae)?.ModifiedValue ?? 0;
         }
 
-        private static bool IsFreeHealAbility(BlueprintAbility bp, bool needsInjuryRemoval)
+        private static bool IsFreeHealAbility(BlueprintAbility bp, bool needsInjuryRemoval, bool needsHpHealing)
         {
-            if (bp.ComponentsArray == null)
-            {
-                return false;
-            }
-
-            bool heals = false;
-            bool removesInjury = false;
-
-            for (int i = 0; i < bp.ComponentsArray.Length; i++)
-            {
-                if (bp.ComponentsArray[i] is AbilityEffectRunAction runAction && runAction.Actions?.Actions != null)
-                {
-                    GameAction[] actions = runAction.Actions.Actions;
-                    for (int j = 0; j < actions.Length; j++)
-                    {
-                        GameAction action = actions[j];
-                        if (action == null)
-                        {
-                            continue;
-                        }
-
-                        string typeName = action.GetType().Name;
-                        if (action is ContextActionHealTarget || typeName.IndexOf("Heal", StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            heals = true;
-                        }
-                        if (typeName.IndexOf("Wound", StringComparison.OrdinalIgnoreCase) >= 0
-                            || typeName.IndexOf("Injury", StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            removesInjury = true;
-                        }
-                    }
-                }
-            }
-
-            return needsInjuryRemoval ? (removesInjury || heals) : heals;
+            HashSet<AbilityTag> tags = LiveAbilityTagClassifier.Classify(bp);
+            return AbilityCorrectnessGuard.HelpsPatient(
+                tags.Contains(AbilityTag.Heal), tags.Contains(AbilityTag.WoundRemoval), needsHpHealing, needsInjuryRemoval);
         }
     }
 }

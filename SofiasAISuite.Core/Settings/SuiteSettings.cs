@@ -102,6 +102,9 @@ namespace SofiasAISuite.Core.Settings
         public float HazardAvoidanceWeight { get; set; } = 1.0f;
         public float SupportHealWeight { get; set; } = 1.0f;
         public float AggressionWeight { get; set; } = 1.0f;
+        public float PartySynergyStrength { get; set; } = 1.25f;
+        public bool SynergyMicroOrderingInWaves { get; set; } = true;
+        public float LordCaptainSpotlightBonus { get; set; } = 100f;
     }
 
     public sealed class DlcSettings
@@ -185,6 +188,7 @@ namespace SofiasAISuite.Core.Settings
     public sealed class DiagnosticsSettings
     {
         public bool VerboseLogging { get; set; } = false;
+        public bool LogMissedOpportunities { get; set; } = false;
         public bool LogTurns { get; set; } = true;
         public bool LogSpatial { get; set; } = true;
         public bool LogScoring { get; set; } = true;

@@ -29,6 +29,26 @@ namespace SofiasAISuite.Core.Logic
         }
     }
 
+    public sealed class CriticalHealthPauseGuard
+    {
+        private bool _alreadyPausedForCriticalHealth;
+
+        public bool ShouldPause(bool enabled, bool inGroundCombat, bool paused, bool captainAlive,
+            float hpPercent, int thresholdPercent)
+        {
+            if (!enabled || !inGroundCombat || !captainAlive || float.IsNaN(hpPercent) || hpPercent > thresholdPercent)
+            {
+                _alreadyPausedForCriticalHealth = false;
+                return false;
+            }
+            if (paused || _alreadyPausedForCriticalHealth) return false;
+            _alreadyPausedForCriticalHealth = true;
+            return true;
+        }
+
+        public void Reset() => _alreadyPausedForCriticalHealth = false;
+    }
+
     public sealed class TurnWatchdogAndGuard
     {
         private readonly ITimeProvider _time;

@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using SofiasAISuite.Brain;
 using SofiasAISuite.Core;
+using SofiasAISuite.Core.Brain;
+using SofiasAISuite.Core.Synergy;
 using SofiasAISuite.Handlers;
 using SofiasAISuite.Spatial;
 using HarmonyLib;
 using Kingmaker.Controllers.TurnBased;
+using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Pathfinding;
 using Kingmaker.UnitLogic.Abilities.Components.Patterns;
@@ -32,6 +35,10 @@ namespace SofiasAISuite.Concurrency
         public int ReplanAttempts { get; set; }
         public float NextAllowedDispatchTime { get; set; }
         public string LastShortAction { get; set; } = "Ready";
+        public string ProjectedTargetId { get; set; } = string.Empty;
+        public int ProjectedDamage { get; set; }
+        public int OrderingId { get; set; }
+        public int LastActionStage { get; set; }
 
         public WaveMember(BaseUnitEntity unit)
         {
@@ -51,6 +58,8 @@ namespace SofiasAISuite.Concurrency
         private static int _waveRound = -1;
         private static float _waveStartRealtime;
         private static bool _waveEndDispatched;
+        private static bool _initialOrdering;
+        private static WaveInitialOrderGate? _initialOrderGate;
 
         public static void Reset(string? reason = null)
         {
@@ -66,6 +75,8 @@ namespace SofiasAISuite.Concurrency
             _waveRound = -1;
             _waveStartRealtime = 0f;
             _waveEndDispatched = false;
+            _initialOrdering = false;
+            _initialOrderGate = null;
         }
 
         /// <summary>
@@ -118,7 +129,7 @@ namespace SofiasAISuite.Concurrency
                 }
 
                 // Circuit-Breaker 2: Extra-Turn Solo Interrupt (e.g. Bring It Down! / Finest Hour!)
-                if (IsWaveActive && WaveInterruptListener.IsExtraTurnInterruptActive(turnController, _leadUnit))
+                if (WaveInterruptListener.IsExtraTurnInterruptActive(turnController, IsWaveActive ? _leadUnit : null))
                 {
                     Main.LogVerbose("[Wave CB2] Extra-Turn / Interrupt detected; pausing wave for sequential resolution.");
                     return false;
@@ -222,15 +233,51 @@ namespace SofiasAISuite.Concurrency
             _waveStartRealtime = Time.realtimeSinceStartup;
             _waveEndDispatched = false;
 
-            float now = Time.realtimeSinceStartup;
             int minMs = Math.Max(50, Main.Settings.WaveStaggerMinMs);
             int maxMs = Math.Max(minMs + 10, Main.Settings.WaveStaggerMaxMs);
 
+            var early = new bool[cluster.Count];
+            var setupCandidates = new bool[cluster.Count];
+            bool hasSetup = false;
+            if (Main.SuiteSettings.CombatGlobal.SynergyMicroOrderingInWaves)
+            {
+                List<BaseUnitEntity> allies = Game.Instance?.Player?.PartyAndPets ?? cluster;
+                for (int i = 0; i < cluster.Count; i++)
+                {
+                    try
+                    {
+                        BaseUnitEntity unit = cluster[i];
+                        using (CurrentUnitScope.Focus(turnController, unit))
+                        {
+                            var used = new HashSet<string>();
+                            bool emergency = UtilityScorer.ScoreBestSurvivalAction(unit, allies, used) != null;
+                            bool setup = UtilityScorer.ScoreBestPreOffenseSetup(
+                                unit, RoleDetector.DetectRole(unit), ThreatMap.GetLivingEnemies(unit), allies, used) != null;
+                            early[i] = emergency || setup;
+                            setupCandidates[i] = setup;
+                            hasSetup |= setup;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Main.Error($"WaveOrchestrator initial ordering ({cluster[i].CharacterName})", ex);
+                        early[i] = true;
+                    }
+                }
+            }
+
+            float now = Time.realtimeSinceStartup;
+            _initialOrdering = hasSetup;
+            _initialOrderGate = hasSetup ? new WaveInitialOrderGate() : null;
             for (int i = 0; i < cluster.Count; i++)
             {
+                if (early[i]) _initialOrderGate?.Register(i, setupCandidates[i]);
                 var member = new WaveMember(cluster[i])
                 {
-                    NextAllowedDispatchTime = now + (i == 0 ? 0f : (Rng.Next(minMs, maxMs) / 1000f) * i)
+                    OrderingId = i,
+                    NextAllowedDispatchTime = now + (hasSetup
+                        ? WaveMicroOrdering.InitialDelayMilliseconds(early[i], i) / 1000f
+                        : (i == 0 ? 0f : (Rng.Next(minMs, maxMs) / 1000f) * i))
                 };
                 ActiveWave.Add(member);
             }
@@ -246,9 +293,12 @@ namespace SofiasAISuite.Concurrency
             int minMs = Math.Max(50, Main.Settings.WaveStaggerMinMs);
             int maxMs = Math.Max(minMs + 10, Main.Settings.WaveStaggerMaxMs);
 
-            for (int i = 0; i < ActiveWave.Count; i++)
+            List<WaveMember> dispatchOrder = _initialOrdering
+                ? ActiveWave.OrderBy(m => m.ActionsTaken == 0 ? m.NextAllowedDispatchTime : float.MaxValue).ToList()
+                : ActiveWave;
+            for (int i = 0; i < dispatchOrder.Count; i++)
             {
-                WaveMember member = ActiveWave[i];
+                WaveMember member = dispatchOrder[i];
                 if (member.State == WaveUnitState.Done)
                 {
                     continue;
@@ -258,14 +308,10 @@ namespace SofiasAISuite.Concurrency
                 // Circuit-Breaker 3: AoO & Downed-Unit Isolation
                 if (WaveInterruptListener.IsUnitIncapacitated(unit))
                 {
+                    ReleaseProjectedDamage(member);
+                    _initialOrderGate?.TurnCompleted(member.OrderingId);
                     member.State = WaveUnitState.Done;
                     member.LastShortAction = "Downed/Incapacitated";
-                    continue;
-                }
-
-                if (member.ActionsTaken >= maxActions)
-                {
-                    member.State = WaveUnitState.Done;
                     continue;
                 }
 
@@ -274,6 +320,8 @@ namespace SofiasAISuite.Concurrency
                 {
                     if (!busy)
                     {
+                        ReleaseProjectedDamage(member);
+                        _initialOrderGate?.ActionCompleted(member.OrderingId, member.LastActionStage);
                         member.State = WaveUnitState.Ready;
                         // Circuit-Breaker 4: Early Target-Death Re-Plan (instant re-plan if AP/MP remains)
                         bool hasUnusedAp = (unit.CombatState?.ActionPointsYellow ?? 0) > 0;
@@ -290,7 +338,19 @@ namespace SofiasAISuite.Concurrency
                     continue;
                 }
 
+                if (member.ActionsTaken >= maxActions)
+                {
+                    _initialOrderGate?.TurnCompleted(member.OrderingId);
+                    member.State = WaveUnitState.Done;
+                    continue;
+                }
+
                 if (busy || now < member.NextAllowedDispatchTime)
+                {
+                    continue;
+                }
+
+                if (_initialOrderGate?.HasPending == true && !_initialOrderGate.IsPending(member.OrderingId))
                 {
                     continue;
                 }
@@ -302,11 +362,13 @@ namespace SofiasAISuite.Concurrency
                     if (action == null || action.Kind == ActionKind.EndTurn)
                     {
                         Main.LogVerbose($"[Wave:{unit.CharacterName}] Done ({action?.Reason ?? "No actions"})");
+                        _initialOrderGate?.TurnCompleted(member.OrderingId);
                         member.State = WaveUnitState.Done;
                         continue;
                     }
 
                     DispatchWaveAction(unit, member, action);
+                    member.LastActionStage = action.Stage;
                     member.ActionsTaken++;
                     member.State = WaveUnitState.Animating;
                 }
@@ -316,7 +378,7 @@ namespace SofiasAISuite.Concurrency
         private static void DispatchWaveAction(BaseUnitEntity unit, WaveMember member, PlannedAction action)
         {
             member.LastShortAction = action.Kind == ActionKind.UseAbility
-                ? (action.Ability?.Name ?? "Ability")
+                ? (action.Reason.Contains("[Synergy]") ? "[Synergy] " : "") + (action.Ability?.Name ?? "Ability")
                 : action.Kind.ToString();
             LiveWaveTicker = $"Wave [{ActiveWave.Count} Allies]: " + string.Join(" | ", ActiveWave.Select(m => $"{m.Unit.CharacterName}: {m.LastShortAction}"));
             Main.Log($"[Wave:{unit.CharacterName}] {action.Reason} (Score={action.Score:F0})");
@@ -326,13 +388,15 @@ namespace SofiasAISuite.Concurrency
                 case ActionKind.Move:
                     if (action.MoveTile != null && unit.MovementAgent != null)
                     {
-                        WaveReservationLedger.ReserveTile(unit, action.MoveTile.Node);
-
                         float maxMp = unit.CombatState?.ActionPointsBlue ?? 0f;
                         ForcedPath? forced = PathBuilder.BuildCombatMovePath(unit, action.MoveTile.Node, maxMp);
-                        if (forced != null)
+                        if (forced != null && WaveReservationLedger.TryReserveTile(unit, action.MoveTile.Node))
                         {
                             unit.Commands.Run(new UnitMoveToProperParams(forced, 1f));
+                        }
+                        else
+                        {
+                            Main.Log($"[Wave:{unit.CharacterName}] Move not dispatched: path unavailable or destination footprint reserved.");
                         }
                     }
                     break;
@@ -357,12 +421,20 @@ namespace SofiasAISuite.Concurrency
                         {
                             if (unit.CombatGroup.IsEnemy(targetUnit))
                             {
-                                var weapon = action.Ability.Weapon ?? unit.GetFirstWeapon();
-                                int estDmg = weapon?.Blueprint != null
-                                    ? Math.Max(1, (weapon.Blueprint.WarhammerDamage + weapon.Blueprint.WarhammerMaxDamage) / 2)
-                                    : 15;
-                                WaveReservationLedger.AddProjectedDamage(targetUnit, estDmg);
+                                if (!string.IsNullOrEmpty(targetUnit.UniqueId) && action.Ability.Blueprint != null
+                                    && (action.Ability.Blueprint.IsWeaponAbility || action.Ability.Weapon != null
+                                        || LiveAbilityTagClassifier.Classify(action.Ability.Blueprint).Contains(AbilityTag.DirectDamage)))
+                                {
+                                    var weapon = action.Ability.Weapon ?? unit.GetFirstWeapon();
+                                    int estDmg = weapon?.Blueprint != null
+                                        ? Math.Max(1, (weapon.Blueprint.WarhammerDamage + weapon.Blueprint.WarhammerMaxDamage) / 2)
+                                        : 15;
+                                    WaveReservationLedger.AddProjectedDamage(targetUnit, estDmg);
+                                    member.ProjectedTargetId = targetUnit.UniqueId;
+                                    member.ProjectedDamage = estDmg;
+                                }
                             }
+
                             else if (action.Stage == 1)
                             {
                                 WaveReservationLedger.TryLockSupport(targetUnit, "Heal");
@@ -384,6 +456,14 @@ namespace SofiasAISuite.Concurrency
                     }
                     break;
             }
+        }
+
+        private static void ReleaseProjectedDamage(WaveMember member)
+        {
+            if (member.ProjectedDamage <= 0) return;
+            WaveReservationLedger.ReleaseProjectedDamage(member.ProjectedTargetId, member.ProjectedDamage);
+            member.ProjectedTargetId = string.Empty;
+            member.ProjectedDamage = 0;
         }
 
         private static void CompleteWave(TurnController turnController)

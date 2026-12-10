@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SofiasAISuite.Core.Logic;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Pathfinding;
 using UnityEngine;
@@ -13,7 +14,7 @@ namespace SofiasAISuite.Concurrency
     public static class WaveReservationLedger
     {
         private static readonly HashSet<CustomGridNodeBase> ReservedTiles = new HashSet<CustomGridNodeBase>();
-        private static readonly Dictionary<string, int> ProjectedDamageByEnemyId = new Dictionary<string, int>();
+        private static readonly ProjectedDamageLedger ProjectedDamageByEnemyId = new ProjectedDamageLedger();
         private static readonly HashSet<string> SupportLocks = new HashSet<string>();
         private static readonly Dictionary<CustomGridNodeBase, float> HotFiringLanes = new Dictionary<CustomGridNodeBase, float>();
 
@@ -25,13 +26,13 @@ namespace SofiasAISuite.Concurrency
             HotFiringLanes.Clear();
         }
 
-        public static void ReserveTile(BaseUnitEntity unit, CustomGridNodeBase? node)
+        public static bool TryReserveTile(BaseUnitEntity unit, CustomGridNodeBase? node)
         {
             if (unit == null || node == null)
             {
-                return;
+                return false;
             }
-
+            if (IsFootprintReserved(unit, node)) return false;
             ReservedTiles.Add(node);
 
             if (unit.SizeRect.Width > 1 || unit.SizeRect.Height > 1)
@@ -45,11 +46,17 @@ namespace SofiasAISuite.Concurrency
                     }
                 }
             }
+            return true;
         }
 
-        public static bool IsTileReserved(CustomGridNodeBase? node)
+        public static bool IsFootprintReserved(BaseUnitEntity unit, CustomGridNodeBase? node)
         {
-            return node != null && ReservedTiles.Contains(node);
+            if (node == null) return false;
+            if (ReservedTiles.Contains(node)) return true;
+            if (unit.SizeRect.Width <= 1 && unit.SizeRect.Height <= 1) return false;
+            foreach (CustomGridNodeBase occupied in GridAreaHelper.GetNodes(node, unit.SizeRect))
+                if (occupied != null && ReservedTiles.Contains(occupied)) return true;
+            return false;
         }
 
         public static void AddProjectedDamage(BaseUnitEntity? enemy, int estimatedDamage)
@@ -59,14 +66,12 @@ namespace SofiasAISuite.Concurrency
                 return;
             }
 
-            if (ProjectedDamageByEnemyId.TryGetValue(enemy.UniqueId, out int existing))
-            {
-                ProjectedDamageByEnemyId[enemy.UniqueId] = existing + estimatedDamage;
-            }
-            else
-            {
-                ProjectedDamageByEnemyId[enemy.UniqueId] = estimatedDamage;
-            }
+            ProjectedDamageByEnemyId.Add(enemy.UniqueId, estimatedDamage);
+        }
+
+        public static void ReleaseProjectedDamage(string enemyId, int estimatedDamage)
+        {
+            ProjectedDamageByEnemyId.Release(enemyId, estimatedDamage);
         }
 
         public static int GetProjectedDamage(BaseUnitEntity? enemy)
@@ -76,7 +81,7 @@ namespace SofiasAISuite.Concurrency
                 return 0;
             }
 
-            return ProjectedDamageByEnemyId.TryGetValue(enemy.UniqueId, out int dmg) ? dmg : 0;
+            return ProjectedDamageByEnemyId.Get(enemy.UniqueId);
         }
 
         public static int GetEffectiveHp(BaseUnitEntity? enemy)

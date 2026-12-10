@@ -3,6 +3,7 @@ using System.Reflection;
 using HarmonyLib;
 using SofiasAISuite.Core;
 using SofiasAISuite.Core.Settings;
+using SofiasAISuite.Diagnostics;
 using SofiasAISuite.Exploration;
 using SofiasAISuite.UI;
 using UnityModManagerNet;
@@ -94,8 +95,10 @@ namespace SofiasAISuite
                 else
                 {
                     TurnOrchestrator.Reset("Mod disabled");
+                    CriticalHealthAutoPause.Reset();
                     SoloSelectionController.Reset();
                     OutOfCombatTriage.Reset();
+                    MissedOpportunityTracker.Reset();
                     CombatOverlayHUD.Detach();
                     _harmony?.UnpatchAll(modEntry.Info.Id);
                     Log("Harmony patches removed and Tactical HUD detached.");
@@ -116,6 +119,7 @@ namespace SofiasAISuite
             SoloSelectionController.Update();
             OutOfCombatTriage.Update();
             PostCombatAutoReload.Update();
+            MissedOpportunityTracker.Update();
         }
 
         private static void OnGUI(UnityModManager.ModEntry modEntry)

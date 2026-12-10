@@ -1,3 +1,4 @@
+using SofiasAISuite.Core.Logic;
 using SofiasAISuite.Core.Settings;
 using SofiasAISuite.Core.Snapshots;
 using Xunit;
@@ -6,6 +7,29 @@ namespace SofiasAISuite.Tests
 {
     public class DefaultQoLSettingsTests
     {
+        [Fact]
+        public void CriticalPauseFiresOnceUntilHealthRecoversOrCombatEnds()
+        {
+            var guard = new CriticalHealthPauseGuard();
+            Assert.False(guard.ShouldPause(true, true, false, true, 26, 25));
+            Assert.True(guard.ShouldPause(true, true, false, true, 25, 25));
+            Assert.False(guard.ShouldPause(true, true, true, true, 22, 25));
+            Assert.False(guard.ShouldPause(true, true, false, true, 22, 25));
+            Assert.False(guard.ShouldPause(true, true, false, true, 26, 25));
+            Assert.True(guard.ShouldPause(true, true, false, true, 22, 25));
+            Assert.False(guard.ShouldPause(true, false, false, true, 22, 25));
+            Assert.True(guard.ShouldPause(true, true, false, true, 22, 25));
+        }
+
+        [Fact]
+        public void CriticalPauseHonorsDisabledAndAlreadyPausedStates()
+        {
+            var guard = new CriticalHealthPauseGuard();
+            Assert.False(guard.ShouldPause(false, true, false, true, 22, 25));
+            Assert.False(guard.ShouldPause(true, true, true, true, 22, 25));
+            Assert.True(guard.ShouldPause(true, true, false, true, 22, 25));
+        }
+
         [Fact]
         public void CreateDefault_EnablesAllSafeQoLFeaturesOutOfTheBox()
         {

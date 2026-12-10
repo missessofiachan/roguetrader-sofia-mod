@@ -112,7 +112,7 @@ namespace SofiasAISuite.Spatial
                 foreach (KeyValuePair<CustomGridNodeBase, (Vector3 pos, float mp)> kvp in candidateNodes)
                 {
                     CustomGridNodeBase node = kvp.Key;
-                    if (kvp.Value.mp > 0.01f && WaveReservationLedger.IsTileReserved(node))
+                    if (kvp.Value.mp > 0.01f && WaveReservationLedger.IsFootprintReserved(unit, node))
                     {
                         continue; // Already claimed by another ally in the active concurrent wave
                     }

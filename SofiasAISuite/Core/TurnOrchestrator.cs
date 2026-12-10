@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using SofiasAISuite.Brain;
 using SofiasAISuite.Concurrency;
+using SofiasAISuite.Core.Logic;
 using SofiasAISuite.Handlers;
 using SofiasAISuite.SpaceCombat;
 using SofiasAISuite.Spatial;
@@ -91,20 +92,6 @@ namespace SofiasAISuite.Core
                         Reset("Current unit is not a ground BaseUnitEntity");
                     }
                     return;
-                }
-
-                // AutoPauseOnLordCaptainCritical safety check in FullAutoBattler mode
-                if (Main.Settings.ActiveControlMode == ControlMode.FullAutoBattler
-                    && Main.SuiteSettings?.General?.AutoPauseOnLordCaptainCritical == true)
-                {
-                    BaseUnitEntity? mc = Kingmaker.Game.Instance?.Player?.MainCharacterEntity;
-                    if (mc != null && !mc.LifeState.IsDead && UtilityScorer.GetHpPercent(mc) <= Main.SuiteSettings.General.LordCaptainCriticalPausePercent)
-                    {
-                        ControlModeState.IsPaused = true;
-                        Reset("Lord Captain reached critical HP");
-                        Hotkeys.Notify($"CRITICAL ALERT: Lord Captain <= {Main.SuiteSettings.General.LordCaptainCriticalPausePercent}% HP — AI PAUSED (F8 to resume)");
-                        return;
-                    }
                 }
 
                 if (!ControlModeState.ShouldAiControlUnit(unit))
@@ -325,6 +312,31 @@ namespace SofiasAISuite.Core
         }
     }
 
+    internal static class CriticalHealthAutoPause
+    {
+        private static readonly CriticalHealthPauseGuard Guard = new CriticalHealthPauseGuard();
+
+        public static void Reset() => Guard.Reset();
+
+        public static void Update(TurnController controller)
+        {
+            var general = Main.SuiteSettings?.General;
+            bool enabled = Main.IsEnabled && Main.Settings?.ActiveControlMode == ControlMode.FullAutoBattler
+                && general?.AutoPauseOnLordCaptainCritical == true;
+            BaseUnitEntity? captain = Kingmaker.Game.Instance?.Player?.MainCharacterEntity;
+            bool captainAlive = captain != null && !captain.LifeState.IsDead && captain.Health != null;
+            float hpPercent = captainAlive ? UtilityScorer.GetHpPercent(captain!) : 0f;
+            int threshold = general?.LordCaptainCriticalPausePercent ?? 25;
+            if (!Guard.ShouldPause(enabled, controller.InCombat && !controller.IsSpaceCombat,
+                ControlModeState.IsPaused, captainAlive, hpPercent, threshold)) return;
+
+            ControlModeState.IsPaused = true;
+            TurnOrchestrator.Reset("Lord Captain reached critical HP");
+            WaveOrchestrator.Reset("Lord Captain reached critical HP");
+            Hotkeys.Notify($"CRITICAL ALERT: Lord Captain <= {threshold}% HP — AI PAUSED (F8 to resume)");
+        }
+    }
+
     [HarmonyPatch(typeof(TurnController), nameof(TurnController.Tick))]
     internal static class TurnController_Tick_Patch
     {
@@ -336,17 +348,25 @@ namespace SofiasAISuite.Core
                 return;
             }
 
-            if (__instance.IsSpaceCombat)
+            try
             {
-                SpaceCombatOrchestrator.Tick(__instance);
+                CriticalHealthAutoPause.Update(__instance);
+                if (__instance.IsSpaceCombat)
+                {
+                    SpaceCombatOrchestrator.Tick(__instance);
+                }
+                else if (__instance.IsAiTurn)
+                {
+                    EnemySwarmRunner.TryTickSwarm(__instance);
+                }
+                else if (!WaveOrchestrator.TryTickWave(__instance))
+                {
+                    TurnOrchestrator.Tick(__instance);
+                }
             }
-            else if (__instance.IsAiTurn)
+            catch (Exception ex)
             {
-                EnemySwarmRunner.TryTickSwarm(__instance);
-            }
-            else if (!WaveOrchestrator.TryTickWave(__instance))
-            {
-                TurnOrchestrator.Tick(__instance);
+                Main.Error("TurnController_Tick_Patch.Postfix()", ex);
             }
         }
     }

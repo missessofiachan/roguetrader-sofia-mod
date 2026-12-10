@@ -49,6 +49,10 @@
       <HintPath>$(RTManagedDir)/RogueTrader.GameCore.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Kingmaker.Blueprints.Base">
+      <HintPath>$(RTManagedDir)/Kingmaker.Blueprints.Base.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Kingmaker.PubSubSystem.Core.Interfaces">
       <HintPath>$(RTManagedDir)/Kingmaker.PubSubSystem.Core.Interfaces.dll</HintPath>
       <Private>false</Private>
@@ -117,13 +121,13 @@
     <None Include="Info.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- Deploy only the mod DLL and Info.json to Rogue Trader's UMM folder -->
+  <!-- Deploy only the mod assemblies and Info.json to Rogue Trader's UMM folder -->
   <Target Name="DeployMod" AfterTargets="Build" Condition="'$(AutoDeploy)' == 'true' And Exists('$(RTModDir)')">
     <PropertyGroup>
       <ModInstallPath>$(RTModDir)/$(AssemblyName)</ModInstallPath>
     </PropertyGroup>
     <MakeDir Directories="$(ModInstallPath)" />
-    <Copy SourceFiles="$(TargetPath);Info.json" DestinationFolder="$(ModInstallPath)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)SofiasAISuite.Core.dll;Info.json" DestinationFolder="$(ModInstallPath)" SkipUnchangedFiles="true" />
     <Message Text="Deployed $(AssemblyName) to $(ModInstallPath)" Importance="high" />
   </Target>
 

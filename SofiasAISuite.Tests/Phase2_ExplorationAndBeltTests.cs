@@ -9,6 +9,70 @@ namespace SofiasAISuite.Tests
 {
     public class Phase2_ExplorationAndBeltTests
     {
+        [Theory]
+        [InlineData(22, false, 35, true)]
+        [InlineData(35, false, 35, false)]
+        [InlineData(60, true, 35, true)]
+        [InlineData(39, false, 40, true)]
+        public void MedkitReserveEmergencyUsesConfiguredThresholdAndInjury(
+            float hpPercent, bool injured, int threshold, bool expected)
+        {
+            bool emergency = MedkitReservePolicy.IsEmergency(hpPercent, injured, threshold);
+            Assert.Equal(expected, emergency);
+            Assert.Equal(expected, MedkitReservePolicy.CanSpend(1, 1, emergency));
+            Assert.False(MedkitReservePolicy.CanSpend(0, 1, emergency));
+            Assert.True(MedkitReservePolicy.CanSpend(2, 1, emergency));
+        }
+
+        [Fact]
+        public void TriageBypassesReserveOnlyBelowConfiguredEmergencyThreshold()
+        {
+            var settings = new CoreSettings { KeepReserveMedkits = 1, EmergencyMedkitBypassPercent = 50 };
+            var patient = UnitBuilder.CreateLordCaptain();
+            var medic = UnitBuilder.CreateCompanion("medic", "Medic");
+            medic.Items.Add(new BeltItemSnapshot { Name = "Medkit", Category = BeltCategory.HealAlly, HealsHp = true });
+            var party = new List<UnitSnapshot> { patient, medic };
+
+            patient.Hp = 50;
+            Assert.Null(OutOfCombatTriageEngine.PlanTriage(party, settings));
+            patient.Hp = 49;
+            Assert.True(OutOfCombatTriageEngine.PlanTriage(party, settings)!.UsedBeltMedkit);
+        }
+
+        [Fact]
+        public void TriageSkipsHpOnlyTreatmentForFullHealthInjuryAndUsesWoundTreatment()
+        {
+            var patient = UnitBuilder.CreateCompanion("patient", "Patient");
+            patient.FreshInjuries = 1;
+            var medic = UnitBuilder.CreateCompanion("medic", "Medic");
+            medic.Abilities.Add(new AbilitySnapshot { Name = "HP heal", IsHeal = true, TargetsAllies = true });
+            medic.Items.Add(new BeltItemSnapshot { Name = "HP kit", Category = BeltCategory.HealAlly, HealsHp = true });
+            medic.Items.Add(new BeltItemSnapshot { Name = "Injury kit", Category = BeltCategory.InjuryRemoval, RemovesInjuries = true });
+
+            TriageDecision? decision = OutOfCombatTriageEngine.PlanTriage(new List<UnitSnapshot> { patient, medic }, new CoreSettings());
+
+            Assert.NotNull(decision);
+            Assert.Equal("Injury kit", decision!.ActionName);
+            Assert.True(decision.UsedBeltMedkit);
+        }
+
+        [Fact]
+        public void TriageDoesNotUseSelfOnlyTreatmentOnAnotherUnitAndCanTreatAnotherPatient()
+        {
+            var injured = UnitBuilder.CreateCompanion("injured", "Injured");
+            injured.FreshInjuries = 1;
+            var medic = UnitBuilder.CreateCompanion("medic", "Medic");
+            medic.Hp = 40;
+            medic.Abilities.Add(new AbilitySnapshot { Name = "Self heal", IsHeal = true, TargetsSelf = true });
+            medic.Items.Add(new BeltItemSnapshot { Name = "Self injury kit", Category = BeltCategory.HealSelf, RemovesInjuries = true });
+
+            TriageDecision? decision = OutOfCombatTriageEngine.PlanTriage(new List<UnitSnapshot> { injured, medic }, new CoreSettings());
+
+            Assert.NotNull(decision);
+            Assert.Equal("medic", decision!.PatientId);
+            Assert.Equal("Self heal", decision.ActionName);
+        }
+
         [Fact]
         public void SoloSelection_AutoFocusesLordCaptain_YieldsOnManualCompanion_PausesInDialogueOrCombat()
         {
@@ -56,7 +120,7 @@ namespace SofiasAISuite.Tests
             Assert.Equal("m2", decision2!.HealerId);
 
             // Renewable free heal takes priority over belt Medkits
-            medicLow.Abilities.Add(new AbilitySnapshot { Name = "Word of Mending", IsHeal = true, IsAvailable = true });
+            medicLow.Abilities.Add(new AbilitySnapshot { Name = "Word of Mending", IsHeal = true, IsAvailable = true, TargetsAllies = true });
             var decision3 = OutOfCombatTriageEngine.PlanTriage(new List<UnitSnapshot> { wounded, medicLow, medicHigh }, settings);
             Assert.NotNull(decision3);
             Assert.False(decision3!.UsedBeltMedkit);

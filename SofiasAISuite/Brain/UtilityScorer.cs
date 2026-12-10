@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using SofiasAISuite.Concurrency;
 using SofiasAISuite.Core;
+using SofiasAISuite.Core.Brain;
+using SofiasAISuite.Core.Logic;
+using SofiasAISuite.Core.Synergy;
+using SofiasAISuite.Diagnostics;
 using SofiasAISuite.Items;
 using SofiasAISuite.Spatial;
 using Kingmaker;
@@ -18,6 +22,7 @@ using Kingmaker.UnitLogic.Enums;
 using Kingmaker.UnitLogic.Mechanics.Actions;
 using Kingmaker.Utility;
 using UnityEngine;
+using AbilityTag = SofiasAISuite.Core.Brain.AbilityTag;
 
 namespace SofiasAISuite.Brain
 {
@@ -51,6 +56,8 @@ namespace SofiasAISuite.Brain
 
     public static class UtilityScorer
     {
+        private static readonly SquadBlackboard Squad = new SquadBlackboard();
+
         public static PlannedAction? ScoreBestSurvivalAction(
             BaseUnitEntity unit,
             List<BaseUnitEntity> allies,
@@ -58,104 +65,63 @@ namespace SofiasAISuite.Brain
         {
             int threshold = Main.Settings?.HealThresholdPercent ?? 65;
 
-            // Find lowest HP ally (or self) below HealThresholdPercent
-            BaseUnitEntity? urgentTarget = null;
-            float lowestHpPct = 100f;
-
-            for (int i = 0; i < allies.Count; i++)
-            {
-                BaseUnitEntity ally = allies[i];
-                if (ally == null || !ally.IsInGame || ally.LifeState.IsDead || ally.Health == null)
-                {
-                    continue;
-                }
-
-                float hpPct = GetHpPercent(ally);
-                if (hpPct < threshold && hpPct < lowestHpPct && !WaveReservationLedger.IsSupportLocked(ally, "Heal"))
-                {
-                    lowestHpPct = hpPct;
-                    urgentTarget = ally;
-                }
-            }
-
-            if (urgentTarget == null)
-            {
-                return null;
-            }
-
             PlannedAction? best = null;
-
-            // Check free healing abilities first
-            if (unit.Abilities?.Enumerable != null)
+            List<BeltConsumableInfo> belt = Main.Settings == null
+                ? new List<BeltConsumableInfo>()
+                : BeltConsumableScanner.ScanEquippedBelt(unit, respectPermissions: true);
+            int totalMedkitUses = belt.Count == 0 ? 0 : BeltConsumableScanner.CountTotalMedkitUses(unit);
+            foreach (BaseUnitEntity patient in allies)
             {
-                foreach (Ability ab in unit.Abilities.Enumerable)
+                if (patient == null || !patient.IsInGame || patient.LifeState.IsDead || patient.Health == null
+                    || WaveReservationLedger.IsSupportLocked(patient, "Heal")) continue;
+                float hpPercent = GetHpPercent(patient);
+                bool needsHp = hpPercent < threshold && patient.Health.HitPointsLeft < patient.Health.MaxHitPoints;
+                bool hasWounds = patient.Health.WoundFreshStacks > 0;
+                if (!needsHp && !hasWounds) continue;
+
+                if (unit.Abilities?.Enumerable != null)
                 {
-                    AbilityData? data = ab?.Data;
-                    if (!IsUsableInTurn(data, usedAbilityGuids) || data!.SourceItem != null)
+                    foreach (Ability ab in unit.Abilities.Enumerable)
                     {
-                        continue;
+                        AbilityData? data = ab?.Data;
+                        if (!IsUsableInTurn(data, usedAbilityGuids) || data!.SourceItem != null) continue;
+                        HashSet<AbilityTag> tags = LiveAbilityTagClassifier.Classify(data.Blueprint);
+                        if (tags.Contains(AbilityTag.DirectDamage)) continue;
+                        if (!AbilityCorrectnessGuard.HelpsPatient(tags.Contains(AbilityTag.Heal),
+                            tags.Contains(AbilityTag.WoundRemoval), needsHp, hasWounds)) continue;
+                        var target = new TargetWrapper(patient);
+                        if (!data.CanTarget(target, out var unavailableReason))
+                        {
+                            MissedOpportunityTracker.RecordRejection(unit, data, $"Target: {unavailableReason}");
+                            continue;
+                        }
+                        float score = 140f + (100f - hpPercent) + (hasWounds && tags.Contains(AbilityTag.WoundRemoval) ? 10f : 0f);
+                        if (best == null || score > best.Score)
+                            best = new PlannedAction
+                            {
+                                Kind = ActionKind.UseAbility, Ability = data, Target = target, Score = score, Stage = 1,
+                                Reason = $"Stage1 Free Heal {data.Name} -> {patient.CharacterName} ({hpPercent:F0}% HP)"
+                            };
                     }
+                }
 
-                    if (!IsHealBlueprint(data.Blueprint))
-                    {
-                        continue;
-                    }
-
-                    var target = new TargetWrapper(urgentTarget);
-                    if (!data.CanTarget(target))
-                    {
-                        continue;
-                    }
-
-                    float score = 140f + (100f - lowestHpPct);
+                if (Main.Settings == null) continue;
+                bool emergency = MedkitReservePolicy.IsEmergency(hpPercent, hasWounds,
+                    Main.SuiteSettings.Exploration.EmergencyMedkitBypassPercent);
+                if (!MedkitReservePolicy.CanSpend(totalMedkitUses, Main.Settings.KeepReserveMedkits, emergency)) continue;
+                foreach (BeltConsumableInfo item in belt)
+                {
+                    if (!AbilityCorrectnessGuard.HelpsPatient(item.HealsHp, item.HealsWounds, needsHp, hasWounds)
+                        || !IsUsableInTurn(item.AbilityData, usedAbilityGuids)) continue;
+                    var target = new TargetWrapper(patient);
+                    if (!item.AbilityData.CanTarget(target)) continue;
+                    float score = 120f + (100f - hpPercent) + (hasWounds && item.HealsWounds ? 10f : 0f);
                     if (best == null || score > best.Score)
-                    {
                         best = new PlannedAction
                         {
-                            Kind = ActionKind.UseAbility,
-                            Ability = data,
-                            Target = target,
-                            Score = score,
-                            Stage = 1,
-                            Reason = $"Stage1 Free Heal {data.Name} -> {urgentTarget.CharacterName} ({lowestHpPct:F0}% HP)"
+                            Kind = ActionKind.UseAbility, Ability = item.AbilityData, Target = target, Score = score, Stage = 1,
+                            Reason = $"Stage1 Belt Medkit {item.Item.Name} -> {patient.CharacterName} ({hpPercent:F0}% HP)"
                         };
-                    }
-                }
-            }
-
-            // Check equipped belt Medkits if permitted
-            List<BeltConsumableInfo> belt = BeltConsumableScanner.ScanEquippedBelt(unit, respectPermissions: true);
-            for (int i = 0; i < belt.Count; i++)
-            {
-                BeltConsumableInfo item = belt[i];
-                if (!item.HealsHp && !item.RemovesInjuries)
-                {
-                    continue;
-                }
-
-                if (!IsUsableInTurn(item.AbilityData, usedAbilityGuids))
-                {
-                    continue;
-                }
-
-                var target = new TargetWrapper(urgentTarget);
-                if (!item.AbilityData.CanTarget(target))
-                {
-                    continue;
-                }
-
-                float score = 120f + (100f - lowestHpPct);
-                if (best == null || score > best.Score)
-                {
-                    best = new PlannedAction
-                    {
-                        Kind = ActionKind.UseAbility,
-                        Ability = item.AbilityData,
-                        Target = target,
-                        Score = score,
-                        Stage = 1,
-                        Reason = $"Stage1 Belt Medkit {item.Item.Name} -> {urgentTarget.CharacterName} ({lowestHpPct:F0}% HP)"
-                    };
                 }
             }
 
@@ -202,7 +168,7 @@ namespace SofiasAISuite.Brain
                     if (data.CanTargetSelf && data.Blueprint.EffectOnAlly == AbilityEffectOnUnit.Helpful && !IsHealBlueprint(data.Blueprint))
                     {
                         var selfTarget = new TargetWrapper(unit);
-                        if (data.CanTarget(selfTarget))
+                        if (data.CanTarget(selfTarget) && !LiveAbilityCorrectnessGuard.IsRedundantBuff(data, unit, unit))
                         {
                             float score = (cost == 0 ? 75f : 45f);
                             if (best == null || score > best.Score)
@@ -223,7 +189,7 @@ namespace SofiasAISuite.Brain
                     // Enemy debuffs / Exploits / Prey / Marks (0-1 AP non-weapon harmful/debuff abilities)
                     if (data.CanTargetEnemies && !data.Blueprint.IsWeaponAbility && !IsDirectDamageBlueprint(data.Blueprint))
                     {
-                        BaseUnitEntity? priorityEnemy = PickHighestThreatEnemy(enemies, data);
+                        BaseUnitEntity? priorityEnemy = PickHighestThreatEnemy(unit, enemies, data);
                         if (priorityEnemy != null)
                         {
                             var enemyTarget = new TargetWrapper(priorityEnemy);
@@ -277,7 +243,8 @@ namespace SofiasAISuite.Brain
                     if (belt[i].Category == BeltConsumableCategory.CombatStimm && IsUsableInTurn(belt[i].AbilityData, usedAbilityGuids))
                     {
                         var selfTarget = new TargetWrapper(unit);
-                        if (belt[i].AbilityData.CanTarget(selfTarget))
+                        if (belt[i].AbilityData.CanTarget(selfTarget)
+                            && !LiveAbilityCorrectnessGuard.IsRedundantBuff(belt[i].AbilityData, unit, unit))
                         {
                             float score = 62f;
                             if (best == null || score > best.Score)
@@ -317,6 +284,20 @@ namespace SofiasAISuite.Brain
 
             var candidates = new List<AbilityData>();
             var seenGuids = new HashSet<string>();
+            var threats = new List<SquadThreat>();
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                BaseUnitEntity enemy = enemies[i];
+                if (!WaveOrchestrator.IsWaveActive || WaveReservationLedger.GetEffectiveHp(enemy) > 0)
+                {
+                    threats.Add(new SquadThreat
+                    {
+                        Id = enemy.UniqueId,
+                        Priority = GetEnemyThreatBonus(enemy) + (100f - GetHpPercent(enemy)) * 0.1f
+                    });
+                }
+            }
+            Squad.Refresh(threats);
 
             // 1. Equipped active weapon set abilities (Primary & Secondary hand attacks)
             var activeSet = unit.Body?.CurrentHandsEquipmentSet;
@@ -352,8 +333,15 @@ namespace SofiasAISuite.Brain
             for (int a = 0; a < candidates.Count; a++)
             {
                 AbilityData data = candidates[a];
-                if (IsReloadAbility(data) || IsExtraTurnAbility(data) || IsHealBlueprint(data.Blueprint))
+                HashSet<AbilityTag> tags = LiveAbilityTagClassifier.Classify(data.Blueprint);
+                if (IsReloadAbility(data) || IsExtraTurnAbility(data))
                 {
+                    continue;
+                }
+                if (AbilityTagClassifier.HasHealingWithoutKnownDamage(tags))
+                {
+                    if (tags.Contains(AbilityTag.Unclassified))
+                        MissedOpportunityTracker.RecordRejection(unit, data, "Unclassified: healing evidence without known direct damage");
                     continue;
                 }
 
@@ -367,8 +355,10 @@ namespace SofiasAISuite.Brain
                     continue;
                 }
 
-                if (data.Weapon == null && !data.Blueprint.IsWeaponAbility && !data.Blueprint.IsGrenade && !IsDirectDamageBlueprint(data.Blueprint) && !data.IsHeroicAct)
+                if (data.Weapon == null && !data.Blueprint.IsWeaponAbility && !data.Blueprint.IsGrenade && !tags.Contains(AbilityTag.DirectDamage) && !data.IsHeroicAct)
                 {
+                    if (tags.Contains(AbilityTag.Unclassified))
+                        MissedOpportunityTracker.RecordRejection(unit, data, "Unclassified: no known direct offensive effect");
                     continue;
                 }
 
@@ -382,14 +372,16 @@ namespace SofiasAISuite.Brain
 
                     var target = new TargetWrapper(enemy);
 
-                    if (!data.CanTarget(target))
+                    if (!data.CanTarget(target, out var unavailableReason))
                     {
+                        MissedOpportunityTracker.RecordRejection(unit, data, $"Target: {unavailableReason}");
                         continue;
                     }
 
                     FriendlyFireReport ff = FriendlyFireSimulator.Evaluate(unit, data, target);
                     if (!ff.IsAllowed)
                     {
+                        MissedOpportunityTracker.RecordRejection(unit, data, $"FriendlyFire: {ff.DisqualifyReason}");
                         // Step-aside search: if moving 1-3 MP opens a clean firing lane, suggest the move!
                         TileScore? stepTile = FriendlyFireSimulator.FindStepAsideTile(unit, data, target, threatMap, maxStepMp: 3f);
                         if (stepTile != null)
@@ -412,6 +404,9 @@ namespace SofiasAISuite.Brain
 
                     int enemiesHit = Math.Max(1, ff.EnemiesHit);
                     float score = 50f + (enemiesHit * 30f) + (ff.KillCountEstimate * 60f) + GetEnemyThreatBonus(enemy);
+                    float focusBonus = SquadSynergyCoordinator.FocusBonus(
+                        Squad, enemy.UniqueId, Main.SuiteSettings.CombatGlobal.PartySynergyStrength);
+                    score += focusBonus;
 
                     if (data.IsHeroicAct)
                     {
@@ -432,8 +427,12 @@ namespace SofiasAISuite.Brain
                             Target = target,
                             Score = score,
                             Stage = 4,
-                            Reason = $"Stage4 Offense {data.Name} -> {enemy.CharacterName} (Hit={enemiesHit}, Kills={ff.KillCountEstimate})"
+                            Reason = $"Stage4 {(focusBonus > 0f ? "[Synergy] Focus" : "Offense")} {data.Name} -> {enemy.CharacterName} (Hit={enemiesHit}, Kills={ff.KillCountEstimate})"
                         };
+                    }
+                    else
+                    {
+                        MissedOpportunityTracker.RecordRejection(unit, data, "Lower score than another candidate");
                     }
                 }
             }
@@ -453,6 +452,8 @@ namespace SofiasAISuite.Brain
 
             PlannedAction? best = null;
             bool soloMode = Main.Settings?.ActiveControlMode == ControlMode.SoloProtagonist;
+            bool useSynergy = Main.SuiteSettings.CombatGlobal.PartySynergyStrength > 0f;
+            List<BaseUnitEntity> enemies = useSynergy ? ThreatMap.GetLivingEnemies(unit) : new List<BaseUnitEntity>();
 
             foreach (Ability ab in unit.Abilities.Enumerable)
             {
@@ -477,7 +478,14 @@ namespace SofiasAISuite.Brain
                     }
 
                     float score = 80f;
-                    if (soloMode && ally.IsMainCharacter)
+                    if (useSynergy)
+                    {
+                        float damage = EstimateImmediateWeaponDamage(ally, enemies);
+                        score += SquadSynergyCoordinator.ExtraTurnValue(
+                            damage, ally.IsMainCharacter, soloMode, Main.SuiteSettings.CombatGlobal.LordCaptainSpotlightBonus)
+                            * Math.Min(2f, Main.SuiteSettings.CombatGlobal.PartySynergyStrength);
+                    }
+                    else if (soloMode && ally.IsMainCharacter)
                     {
                         // Spotlight the Lord Captain in SoloProtagonist mode!
                         score += 120f;
@@ -502,12 +510,44 @@ namespace SofiasAISuite.Brain
                             Target = target,
                             Score = score,
                             Stage = 5,
-                            Reason = $"Stage5 Extra-Turn {data.Name} -> {ally.CharacterName} (SoloMode={soloMode})"
+                            Reason = $"Stage5 {(useSynergy ? "[Synergy] " : "")}Extra-Turn {data.Name} -> {ally.CharacterName} (SoloMode={soloMode}, estimated score={score:F0})"
                         };
                     }
                 }
             }
 
+            return best;
+        }
+
+        private static float EstimateImmediateWeaponDamage(BaseUnitEntity ally, List<BaseUnitEntity> enemies)
+        {
+            float best = 0f;
+            var hands = ally.Body?.CurrentHandsEquipmentSet;
+            ItemEntityWeapon?[] weapons = { hands?.PrimaryHand?.MaybeWeapon, hands?.SecondaryHand?.MaybeWeapon };
+            foreach (ItemEntityWeapon? weapon in weapons)
+            {
+                if (weapon?.Blueprint == null || weapon.Abilities == null
+                    || (weapon.Blueprint.WarhammerMaxAmmo > 0 && weapon.CurrentAmmo <= 0))
+                    continue;
+
+                float damage = Math.Max(0, (weapon.Blueprint.WarhammerDamage + weapon.Blueprint.WarhammerMaxDamage) / 2f);
+                foreach (Ability attack in weapon.Abilities)
+                {
+                    AbilityData? ability = attack?.Data;
+                    if (ability?.Blueprint == null || !ability.Blueprint.IsWeaponAbility || IsReloadAbility(ability)
+                        || ability.IsOnCooldown || !ability.HasEnoughAmmo || ability.IsRestricted)
+                        continue;
+                    foreach (BaseUnitEntity enemy in enemies)
+                    {
+                        var target = new TargetWrapper(enemy);
+                        if (!ability.CanTarget(target)) continue;
+                        FriendlyFireReport report = FriendlyFireSimulator.Evaluate(ally, ability, target);
+                        if (!report.IsAllowed) continue;
+                        float estimate = damage * Math.Max(1, report.EnemiesHit);
+                        if (estimate > best) best = estimate;
+                    }
+                }
+            }
             return best;
         }
 
@@ -583,7 +623,8 @@ namespace SofiasAISuite.Brain
             }
 
             string name = data.Blueprint.name ?? string.Empty;
-            return name.IndexOf("BringItDown", StringComparison.OrdinalIgnoreCase) >= 0
+            return LiveAbilityTagClassifier.Classify(data.Blueprint).Contains(AbilityTag.ExtraTurn)
+                || name.IndexOf("BringItDown", StringComparison.OrdinalIgnoreCase) >= 0
                 || name.IndexOf("FinestHour", StringComparison.OrdinalIgnoreCase) >= 0
                 || name.IndexOf("ExtraTurn", StringComparison.OrdinalIgnoreCase) >= 0;
         }
@@ -599,8 +640,30 @@ namespace SofiasAISuite.Brain
 
         private static bool IsUsableInTurn(AbilityData? data, HashSet<string> usedAbilityGuids)
         {
-            if (data == null || data.Blueprint == null || !data.IsAvailable)
+            if (data == null || data.Blueprint == null)
             {
+                return false;
+            }
+
+            if (!data.IsAvailable)
+            {
+                if (Main.SuiteSettings.Diagnostics.LogMissedOpportunities && data.Caster is BaseUnitEntity unavailableCaster)
+                {
+                    string reason = !data.HasEnoughActionPoint ? "Insufficient AP"
+                        : !data.HasEnoughAmmo ? "Insufficient ammo"
+                        : data.IsOnCooldown && !data.IsBonusUsage ? "Cooldown"
+                        : "Unavailable: restriction, resource, or cast limit";
+                    MissedOpportunityTracker.RecordRejection(unavailableCaster, data, reason);
+                }
+                return false;
+            }
+
+            if (LiveAbilityTagClassifier.Classify(data.Blueprint, inspectNestedActions: true)
+                .Contains(AbilityTag.PotentialSelfDamage))
+            {
+                const string reason = "Possible caster damage has no verified upper bound for the HP safety floor";
+                if (data.Caster is BaseUnitEntity caster)
+                    MissedOpportunityTracker.RecordSafetyBlock(caster, data, reason);
                 return false;
             }
 
@@ -644,7 +707,7 @@ namespace SofiasAISuite.Brain
             return bonus;
         }
 
-        private static BaseUnitEntity? PickHighestThreatEnemy(List<BaseUnitEntity> enemies, AbilityData ability)
+        private static BaseUnitEntity? PickHighestThreatEnemy(BaseUnitEntity caster, List<BaseUnitEntity> enemies, AbilityData ability)
         {
             BaseUnitEntity? best = null;
             float bestScore = float.MinValue;
@@ -652,7 +715,8 @@ namespace SofiasAISuite.Brain
             for (int i = 0; i < enemies.Count; i++)
             {
                 BaseUnitEntity enemy = enemies[i];
-                if (!ability.CanTarget(new TargetWrapper(enemy)))
+                if (!ability.CanTarget(new TargetWrapper(enemy))
+                    || LiveAbilityCorrectnessGuard.IsRedundantBuff(ability, caster, enemy))
                 {
                     continue;
                 }
@@ -681,7 +745,8 @@ namespace SofiasAISuite.Brain
                     continue;
                 }
 
-                if (!ability.CanTarget(new TargetWrapper(ally)))
+                if (!ability.CanTarget(new TargetWrapper(ally))
+                    || LiveAbilityCorrectnessGuard.IsRedundantBuff(ability, caster, ally))
                 {
                     continue;
                 }
@@ -699,35 +764,14 @@ namespace SofiasAISuite.Brain
 
         private static bool IsHealBlueprint(BlueprintAbility bp)
         {
-            if (bp?.ComponentsArray == null) return false;
-            for (int i = 0; i < bp.ComponentsArray.Length; i++)
-            {
-                if (bp.ComponentsArray[i] is AbilityEffectRunAction run && run.Actions?.Actions != null)
-                {
-                    for (int j = 0; j < run.Actions.Actions.Length; j++)
-                    {
-                        GameAction act = run.Actions.Actions[j];
-                        if (act is ContextActionHealTarget) return true;
-                    }
-                }
-            }
-            return false;
+            if (bp == null) return false;
+            HashSet<AbilityTag> tags = LiveAbilityTagClassifier.Classify(bp);
+            return tags.Contains(AbilityTag.Heal) || tags.Contains(AbilityTag.InjuryRemoval);
         }
 
         private static bool IsDirectDamageBlueprint(BlueprintAbility bp)
         {
-            if (bp?.ComponentsArray == null) return false;
-            for (int i = 0; i < bp.ComponentsArray.Length; i++)
-            {
-                if (bp.ComponentsArray[i] is AbilityEffectRunAction run && run.Actions?.Actions != null)
-                {
-                    for (int j = 0; j < run.Actions.Actions.Length; j++)
-                    {
-                        if (run.Actions.Actions[j] is ContextActionDealDamage) return true;
-                    }
-                }
-            }
-            return false;
+            return bp != null && LiveAbilityTagClassifier.Classify(bp).Contains(AbilityTag.DirectDamage);
         }
     }
 }

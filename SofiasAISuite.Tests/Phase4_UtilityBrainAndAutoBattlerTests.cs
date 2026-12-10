@@ -56,7 +56,7 @@ namespace SofiasAISuite.Tests
         {
             var settings = new CoreSettings { HealThresholdPercent = 65, HeroicActMinEnemies = 3 };
             var unit = UnitBuilder.CreateCompanion("u1", "Unit");
-            unit.Abilities.Add(new AbilitySnapshot { Name = "Heal", IsHeal = true, ApCost = 1 });
+            unit.Abilities.Add(new AbilitySnapshot { Name = "Heal", IsHeal = true, TargetsAllies = true, ApCost = 1 });
             unit.Abilities.Add(new AbilitySnapshot { Name = "Exploit", IsBuffOrExploit = true, ApCost = 0 });
             unit.Abilities.Add(new AbilitySnapshot { Name = "Shot", IsWeaponAbility = true, EstimatedDamage = 25, ApCost = 1 });
             unit.Abilities.Add(new AbilitySnapshot { Name = "FinestHour", IsHeroicAct = true, EstimatedDamage = 50, ApCost = 0 });

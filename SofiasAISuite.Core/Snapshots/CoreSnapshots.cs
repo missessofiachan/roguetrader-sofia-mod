@@ -35,6 +35,7 @@ namespace SofiasAISuite.Core.Snapshots
         public string Id { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public BeltCategory Category { get; set; }
+        public int ApCost { get; set; } = 1;
         public int RemainingUses { get; set; } = 1;
         public bool IsEquippedInBelt { get; set; } = true;
         public bool RemovesInjuries { get; set; }
@@ -50,19 +51,47 @@ namespace SofiasAISuite.Core.Snapshots
         public bool IsWeaponAbility { get; set; }
         public bool IsMelee { get; set; }
         public bool IsBurstOrAoe { get; set; }
+        public int AreaRadius { get; set; } = -1;
+        public bool IsPull { get; set; }
+        public int PullDistance { get; set; }
         public bool IsPsyker { get; set; }
+        public int VeilChange { get; set; }
+        public bool IsVeilStabilizer { get; set; }
+        public bool IsPsychicTrail { get; set; }
+        public bool IsPsychicFlare { get; set; }
+        public bool FriendlyFireChecked { get; set; }
+        public List<string> AffectedPartyIds { get; set; } = new List<string>();
         public bool IsHeroicAct { get; set; }
         public bool IsHeal { get; set; }
+        public bool RemovesInjuries { get; set; }
         public bool IsBuffOrExploit { get; set; }
+        public bool IsExploitPrimer { get; set; }
+        public bool IsArmorShred { get; set; }
+        public int RangeTiles { get; set; }
+        public bool TargetsAllies { get; set; }
+        public bool TargetsSelf { get; set; }
+        public bool TargetsEnemies { get; set; }
         public bool IsExtraTurn { get; set; }
         public bool IsSelfDamage { get; set; }
+        public int? SelfDamageCost { get; set; }
         public bool IsDotApplicator { get; set; }
+        public int DotStacksApplied { get; set; }
         public bool IsDotDetonator { get; set; }
+        public int DotDamagePerStack { get; set; }
         public bool IsFamiliarProtocol { get; set; }
         public bool IsMotiveDrain { get; set; }
         public bool IsMotiveEmpower { get; set; }
+        public int MotiveForceDelta { get; set; }
         public bool IsAugmentAbility { get; set; }
         public int EstimatedDamage { get; set; } = 15;
+        public List<string> AffectedEnemyIds { get; set; } = new List<string>();
+    }
+
+    public sealed class WeaponAmmoSnapshot
+    {
+        public bool IsMelee { get; set; }
+        public int CurrentAmmo { get; set; }
+        public int MaxAmmo { get; set; }
     }
 
     public sealed class UnitSnapshot
@@ -78,6 +107,9 @@ namespace SofiasAISuite.Core.Snapshots
         public bool IsIncapacitated { get; set; }
         public bool IsBossOrMiniBoss { get; set; }
         public bool IsGrandStrategist { get; set; }
+        public bool HasGridPosition { get; set; }
+        public int GridX { get; set; }
+        public int GridY { get; set; }
         public int SizeWidth { get; set; } = 1;
         public int SizeHeight { get; set; } = 1;
         public int Hp { get; set; } = 100;
@@ -88,6 +120,7 @@ namespace SofiasAISuite.Core.Snapshots
         public float Mp { get; set; } = 8f;
         public int PrimaryAmmo { get; set; } = 10;
         public int PrimaryMaxAmmo { get; set; } = 10;
+        public int ActiveWeaponIndex { get; set; } = -1;
         public int ReloadApCost { get; set; } = 2;
         public bool PrimaryIsMelee { get; set; }
         public bool HasMeleeBackupSet { get; set; }
@@ -97,10 +130,18 @@ namespace SofiasAISuite.Core.Snapshots
         public int WeaponRateOfFire { get; set; } = 1;
         public int MotiveForceStacks { get; set; }
         public int ActiveDotStacks { get; set; }
+        public int Armor { get; set; }
+        public int ExploitStacks { get; set; }
+        public bool PsychicTrailPrimed { get; set; }
+        public int AttackDamageBonus { get; set; }
+        public Dictionary<string, int> DistanceToEnemies { get; set; } = new Dictionary<string, int>();
+        public HashSet<string> EnemiesOutOfSight { get; set; } = new HashSet<string>();
+        public HashSet<string> ActiveAugments { get; set; } = new HashSet<string>();
         public double InitiativePriority { get; set; } = 10.0;
         public List<string> Archetypes { get; set; } = new List<string>();
         public List<AbilitySnapshot> Abilities { get; set; } = new List<AbilitySnapshot>();
         public List<BeltItemSnapshot> Items { get; set; } = new List<BeltItemSnapshot>();
+        public List<WeaponAmmoSnapshot> EquippedWeapons { get; set; } = new List<WeaponAmmoSnapshot>();
 
         public float HpPercent => MaxHp > 0 ? (Hp * 100f / MaxHp) : 0f;
     }

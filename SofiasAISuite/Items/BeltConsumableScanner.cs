@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using SofiasAISuite.Brain;
 using SofiasAISuite.Core;
+using SofiasAISuite.Core.Brain;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Items.Equipment;
 using Kingmaker.ElementsSystem;
@@ -11,6 +13,7 @@ using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.Mechanics.Actions;
+using AbilityTag = SofiasAISuite.Core.Brain.AbilityTag;
 
 namespace SofiasAISuite.Items
 {
@@ -34,6 +37,7 @@ namespace SofiasAISuite.Items
         public int RemainingUses { get; }
         public bool RemovesInjuries { get; }
         public bool HealsHp { get; }
+        public bool HealsWounds { get; }
 
         public BeltConsumableInfo(
             int slotIndex,
@@ -42,7 +46,8 @@ namespace SofiasAISuite.Items
             BeltConsumableCategory category,
             int remainingUses,
             bool removesInjuries,
-            bool healsHp)
+            bool healsHp,
+            bool healsWounds)
         {
             SlotIndex = slotIndex;
             Item = item;
@@ -51,6 +56,7 @@ namespace SofiasAISuite.Items
             RemainingUses = remainingUses;
             RemovesInjuries = removesInjuries;
             HealsHp = healsHp;
+            HealsWounds = healsWounds;
         }
     }
 
@@ -94,7 +100,8 @@ namespace SofiasAISuite.Items
                             continue;
                         }
 
-                        ClassifyAbility(abilityData.Blueprint, out BeltConsumableCategory category, out bool removesInjuries, out bool healsHp);
+                        ClassifyAbility(abilityData.Blueprint, out BeltConsumableCategory category,
+                            out bool removesInjuries, out bool healsHp, out bool healsWounds);
                         if (category == BeltConsumableCategory.Unknown)
                         {
                             continue;
@@ -112,7 +119,8 @@ namespace SofiasAISuite.Items
                             category,
                             remainingUses,
                             removesInjuries,
-                            healsHp));
+                            healsHp,
+                            healsWounds));
                     }
                 }
             }
@@ -180,10 +188,11 @@ namespace SofiasAISuite.Items
         public static int CountTotalMedkitUses(BaseUnitEntity unit)
         {
             int total = 0;
+            var countedSlots = new HashSet<int>();
             List<BeltConsumableInfo> items = ScanEquippedBelt(unit, respectPermissions: false);
             for (int i = 0; i < items.Count; i++)
             {
-                if (items[i].HealsHp || items[i].RemovesInjuries)
+                if ((items[i].HealsHp || items[i].RemovesInjuries) && countedSlots.Add(items[i].SlotIndex))
                 {
                     total += items[i].RemainingUses;
                 }
@@ -195,14 +204,17 @@ namespace SofiasAISuite.Items
             BlueprintAbility bp,
             out BeltConsumableCategory category,
             out bool removesInjuries,
-            out bool healsHp)
+            out bool healsHp,
+            out bool healsWounds)
         {
             category = BeltConsumableCategory.Unknown;
-            removesInjuries = false;
-            healsHp = false;
+            HashSet<AbilityTag> tags = LiveAbilityTagClassifier.Classify(bp);
+            removesInjuries = tags.Contains(AbilityTag.InjuryRemoval);
+            healsHp = tags.Contains(AbilityTag.Heal);
+            healsWounds = tags.Contains(AbilityTag.WoundRemoval);
 
-            bool dealsDamage = false;
-            bool appliesBuff = false;
+            bool dealsDamage = tags.Contains(AbilityTag.DirectDamage) || tags.Contains(AbilityTag.DotDamageTrigger);
+            bool appliesBuff = tags.Contains(AbilityTag.ApplyFact);
             bool spawnsEntity = false;
 
             if (bp.ComponentsArray != null)
@@ -212,7 +224,11 @@ namespace SofiasAISuite.Items
                     BlueprintComponent comp = bp.ComponentsArray[i];
                     if (comp is AbilityEffectRunAction runAction && runAction.Actions?.Actions != null)
                     {
-                        InspectActions(runAction.Actions.Actions, ref healsHp, ref removesInjuries, ref dealsDamage, ref appliesBuff, ref spawnsEntity);
+                        foreach (GameAction action in runAction.Actions.Actions)
+                        {
+                            if (action != null && action.GetType().Name.IndexOf("Spawn", StringComparison.OrdinalIgnoreCase) >= 0)
+                                spawnsEntity = true;
+                        }
                     }
                 }
             }
@@ -258,50 +274,5 @@ namespace SofiasAISuite.Items
             }
         }
 
-        private static void InspectActions(
-            GameAction[] actions,
-            ref bool healsHp,
-            ref bool removesInjuries,
-            ref bool dealsDamage,
-            ref bool appliesBuff,
-            ref bool spawnsEntity)
-        {
-            for (int i = 0; i < actions.Length; i++)
-            {
-                GameAction action = actions[i];
-                if (action == null)
-                {
-                    continue;
-                }
-
-                string typeName = action.GetType().Name;
-                if (action is ContextActionHealTarget || typeName.IndexOf("Heal", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    healsHp = true;
-                }
-
-                if (typeName.IndexOf("Wound", StringComparison.OrdinalIgnoreCase) >= 0
-                    || typeName.IndexOf("Injury", StringComparison.OrdinalIgnoreCase) >= 0
-                    || typeName.IndexOf("Trauma", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    removesInjuries = true;
-                }
-
-                if (action is ContextActionDealDamage || typeName.IndexOf("Damage", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    dealsDamage = true;
-                }
-
-                if (action is ContextActionApplyBuff)
-                {
-                    appliesBuff = true;
-                }
-
-                if (typeName.IndexOf("Spawn", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    spawnsEntity = true;
-                }
-            }
-        }
     }
 }

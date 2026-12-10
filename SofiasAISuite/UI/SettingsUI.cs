@@ -135,6 +135,11 @@ namespace SofiasAISuite.UI
             GUILayout.Label($"Heroic Act Min Enemies Alive: {s.CombatGlobal.HeroicActMinEnemiesAlive}");
             s.CombatGlobal.HeroicActMinEnemiesAlive = Mathf.RoundToInt(GUILayout.HorizontalSlider(s.CombatGlobal.HeroicActMinEnemiesAlive, 1f, 8f, GUILayout.Width(280f)));
             s.CombatGlobal.AllowDesperateMeasures = GUILayout.Toggle(s.CombatGlobal.AllowDesperateMeasures, " Allow Desperate Measures");
+            GUILayout.Label($"Party Synergy Strength (focus fire): {s.CombatGlobal.PartySynergyStrength:F2}x");
+            s.CombatGlobal.PartySynergyStrength = Mathf.Round(GUILayout.HorizontalSlider(s.CombatGlobal.PartySynergyStrength, 0f, 2f, GUILayout.Width(280f)) * 20f) / 20f;
+            s.CombatGlobal.SynergyMicroOrderingInWaves = GUILayout.Toggle(s.CombatGlobal.SynergyMicroOrderingInWaves, " Stagger initial wave setup before attacks");
+            GUILayout.Label($"Solo Lord Captain Spotlight Bonus: {s.CombatGlobal.LordCaptainSpotlightBonus:F0}");
+            s.CombatGlobal.LordCaptainSpotlightBonus = Mathf.Round(GUILayout.HorizontalSlider(s.CombatGlobal.LordCaptainSpotlightBonus, 0f, 200f, GUILayout.Width(280f)));
 
             if (GUILayout.Button(_showAdvancedWeights ? "▼ Hide Advanced Utility Weights" : "▶ Show Advanced Utility Weights", GUILayout.Width(260f)))
             {
@@ -236,6 +241,7 @@ namespace SofiasAISuite.UI
 
             GUILayout.Space(6f);
             s.Diagnostics.VerboseLogging = GUILayout.Toggle(s.Diagnostics.VerboseLogging, " Verbose Logging (GameLogFull.txt)");
+            s.Diagnostics.LogMissedOpportunities = GUILayout.Toggle(s.Diagnostics.LogMissedOpportunities, " Log observed missed ability opportunities after combat");
             GUILayout.BeginHorizontal();
             s.Diagnostics.LogTurns = GUILayout.Toggle(s.Diagnostics.LogTurns, " Turns");
             s.Diagnostics.LogSpatial = GUILayout.Toggle(s.Diagnostics.LogSpatial, " Spatial");
@@ -248,6 +254,10 @@ namespace SofiasAISuite.UI
 
             GUILayout.Space(6f);
             GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Audit Current Party Abilities", GUILayout.Width(210f), GUILayout.Height(26f)))
+            {
+                AbilityAuditReporter.AuditCurrentParty();
+            }
             if (GUILayout.Button("Run Live Smoke Test", GUILayout.Width(170f), GUILayout.Height(26f)))
             {
                 LiveSmokeTestRunner.RunAll();

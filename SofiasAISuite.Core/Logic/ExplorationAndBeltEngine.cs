@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SofiasAISuite.Core.Brain;
 using SofiasAISuite.Core.Settings;
 using SofiasAISuite.Core.Snapshots;
 
@@ -71,76 +72,68 @@ namespace SofiasAISuite.Core.Logic
         public bool UsedBeltMedkit { get; set; }
     }
 
+    public static class MedkitReservePolicy
+    {
+        public static bool IsEmergency(float hpPercent, bool hasInjury, int emergencyPercent)
+            => hasInjury || hpPercent < emergencyPercent;
+
+        public static bool CanSpend(int remainingUses, int reserve, bool isEmergency)
+            => remainingUses > 0 && (isEmergency || remainingUses > Math.Max(0, reserve));
+    }
+
     public static class OutOfCombatTriageEngine
     {
         public static TriageDecision? PlanTriage(List<UnitSnapshot> party, CoreSettings settings)
         {
-            UnitSnapshot? patient = party
+            IEnumerable<UnitSnapshot> patients = party
                 .Where(u => u.IsAlive && (u.FreshInjuries > 0 || u.HpPercent < settings.OutOfCombatHealThresholdPercent))
                 .OrderByDescending(u => u.FreshInjuries > 0)
-                .ThenBy(u => u.HpPercent)
-                .FirstOrDefault();
+                .ThenBy(u => u.HpPercent);
 
-            if (patient == null)
+            foreach (UnitSnapshot patient in patients)
             {
-                return null;
-            }
+                bool missingHp = patient.Hp < patient.MaxHp;
+                bool hasInjury = patient.FreshInjuries > 0;
+                bool isEmergency = MedkitReservePolicy.IsEmergency(
+                    patient.HpPercent, hasInjury, settings.EmergencyMedkitBypassPercent);
 
-            bool isEmergency = patient.FreshInjuries > 0 || patient.HpPercent < 35f;
-
-            // 1. Free / renewable healing abilities first
-            UnitSnapshot? freeHealer = party
-                .Where(u => u.IsAlive && u.Abilities.Any(a => a.IsAvailable && a.IsHeal))
-                .OrderByDescending(u => u.MedicaeSkill)
-                .FirstOrDefault();
-
-            if (freeHealer != null)
-            {
-                AbilitySnapshot heal = freeHealer.Abilities.First(a => a.IsAvailable && a.IsHeal);
-                return new TriageDecision
+                foreach (UnitSnapshot healer in party.Where(u => u.IsAlive && !u.IsIncapacitated)
+                    .OrderByDescending(u => u.MedicaeSkill))
                 {
-                    HealerId = freeHealer.UniqueId,
-                    PatientId = patient.UniqueId,
-                    ActionName = heal.Name,
-                    UsedBeltMedkit = false
-                };
-            }
+                    AbilitySnapshot? heal = healer.Abilities.FirstOrDefault(a => a.IsAvailable
+                        && (healer == patient ? a.TargetsSelf : a.TargetsAllies)
+                        && AbilityCorrectnessGuard.HelpsPatient(a.IsHeal, a.RemovesInjuries, missingHp, hasInjury));
+                    if (heal != null)
+                        return new TriageDecision
+                        {
+                            HealerId = healer.UniqueId,
+                            PatientId = patient.UniqueId,
+                            ActionName = heal.Name,
+                            UsedBeltMedkit = false
+                        };
+                }
 
-            // 2. Highest Medicae companion with equipped belt Medkit respecting KeepReserveMedkits
-            if (!settings.AllowBeltMedkits)
-            {
-                return null;
-            }
-
-            UnitSnapshot? bestMedic = null;
-            BeltItemSnapshot? bestKit = null;
-
-            foreach (UnitSnapshot candidate in party.Where(u => u.IsAlive).OrderByDescending(u => u.MedicaeSkill))
-            {
-                var beltKits = BeltConsumableClassifier.GetPermittedBeltItems(candidate, settings)
-                    .Where(i => i.HealsHp || i.RemovesInjuries)
-                    .ToList();
-
-                int totalUses = beltKits.Sum(k => k.RemainingUses);
-                if (totalUses == 0) continue;
-                if (!isEmergency && totalUses <= settings.KeepReserveMedkits) continue;
-
-                bestMedic = candidate;
-                bestKit = beltKits[0];
-                break;
-            }
-
-            if (bestMedic != null && bestKit != null)
-            {
-                return new TriageDecision
+                if (!settings.AllowBeltMedkits) continue;
+                foreach (UnitSnapshot medic in party.Where(u => u.IsAlive && !u.IsIncapacitated)
+                    .OrderByDescending(u => u.MedicaeSkill))
                 {
-                    HealerId = bestMedic.UniqueId,
-                    PatientId = patient.UniqueId,
-                    ActionName = bestKit.Name,
-                    UsedBeltMedkit = true
-                };
+                    List<BeltItemSnapshot> beltKits = BeltConsumableClassifier.GetPermittedBeltItems(medic, settings)
+                        .Where(i => i.HealsHp || i.RemovesInjuries).ToList();
+                    int totalUses = beltKits.Sum(k => k.RemainingUses);
+                    if (!MedkitReservePolicy.CanSpend(totalUses, settings.KeepReserveMedkits, isEmergency)) continue;
+                    BeltItemSnapshot? kit = beltKits.FirstOrDefault(i =>
+                        (medic == patient || i.Category != BeltCategory.HealSelf)
+                        && AbilityCorrectnessGuard.HelpsPatient(i.HealsHp, i.RemovesInjuries, missingHp, hasInjury));
+                    if (kit != null)
+                        return new TriageDecision
+                        {
+                            HealerId = medic.UniqueId,
+                            PatientId = patient.UniqueId,
+                            ActionName = kit.Name,
+                            UsedBeltMedkit = true
+                        };
+                }
             }
-
             return null;
         }
     }

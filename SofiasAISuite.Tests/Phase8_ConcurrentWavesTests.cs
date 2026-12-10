@@ -10,6 +10,52 @@ namespace SofiasAISuite.Tests
     public class Phase8_ConcurrentWavesTests
     {
         [Fact]
+        public void ProjectedDamageIsReleasedWhenEachAttackFinishesOrIsCancelled()
+        {
+            var ledger = new CoreReservationLedger(new FakeTimeProvider());
+            var enemy = UnitBuilder.CreateEnemy("enemy", "Target", hp: 100);
+            ledger.AddProjectedDamage("enemy", 30);
+            ledger.AddProjectedDamage("enemy", 15);
+            Assert.Equal(55, ledger.GetEffectiveHp(enemy));
+
+            enemy.Hp = 70;
+            ledger.ReleaseProjectedDamage("enemy", 30);
+            Assert.Equal(55, ledger.GetEffectiveHp(enemy));
+
+            ledger.ReleaseProjectedDamage("enemy", 15);
+            Assert.Equal(70, ledger.GetEffectiveHp(enemy));
+            Assert.Throws<System.InvalidOperationException>(() => ledger.ReleaseProjectedDamage("enemy", 15));
+        }
+
+        [Fact]
+        public void LargeFootprintsCannotOverlapAnExistingReservationEvenWhenTheirOriginIsClear()
+        {
+            var ledger = new CoreReservationLedger(new FakeTimeProvider());
+            Assert.True(ledger.TryReserveTile(5, 5, width: 2, height: 2));
+            Assert.False(ledger.IsTileReserved(4, 4));
+            Assert.True(ledger.IsFootprintReserved(4, 4, width: 2, height: 2));
+            Assert.False(ledger.TryReserveTile(4, 4, width: 2, height: 2));
+            Assert.False(ledger.IsTileReserved(4, 4));
+            Assert.True(ledger.TryReserveTile(7, 5, width: 2, height: 2));
+        }
+
+        [Fact]
+        public void PlannerAvoidsTargetsAlreadyLethalFromInFlightDamage()
+        {
+            var ledger = new CoreReservationLedger(new FakeTimeProvider());
+            var shooter = new UnitSnapshot { UniqueId = "shooter", Ap = 1 };
+            shooter.Abilities.Add(new AbilitySnapshot { Name = "Shot", IsWeaponAbility = true, EstimatedDamage = 30 });
+            var first = new UnitSnapshot { UniqueId = "first", Hp = 20, MaxHp = 20 };
+            var second = new UnitSnapshot { UniqueId = "second", Hp = 20, MaxHp = 20 };
+            ledger.AddProjectedDamage(first.UniqueId, 20);
+
+            BrainDecision decision = PhasedTurnEngine.PlanNext(shooter, new List<UnitSnapshot> { shooter },
+                new List<UnitSnapshot> { first, second }, new List<TileSnapshot>(), new CoreSettings(), reservations: ledger);
+
+            Assert.Equal("second", decision.TargetId);
+        }
+
+        [Fact]
         public void ModeA_ClustersConsecutiveAiAllies_StopsBeforeManualLordCaptain()
         {
             var settings = new CoreSettings { ActiveControlMode = ControlMode.SoloProtagonist, ActiveWaveMode = WaveMode.ModeA_Opportunistic };

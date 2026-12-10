@@ -106,7 +106,7 @@ namespace SofiasAISuite.Tests
             var lowHp = UnitBuilder.CreateCompanion("low", "Low");
             lowHp.Hp = 40;
             var healer = UnitBuilder.CreateCompanion("h", "Healer");
-            healer.Abilities.Add(new AbilitySnapshot { Name = "Mend", IsHeal = true });
+            healer.Abilities.Add(new AbilitySnapshot { Name = "Mend", IsHeal = true, TargetsAllies = true });
 
             var d = OutOfCombatTriageEngine.PlanTriage(new List<UnitSnapshot> { lowHp, injured, healer }, s);
             Assert.Equal("inj", d!.PatientId);
@@ -262,7 +262,7 @@ namespace SofiasAISuite.Tests
         public void Bladedancer_AboveFloor_SelfDamageAllowed_AndDetonatorPenalizedWithoutDots()
         {
             var k = UnitBuilder.CreateKibellah(); // 100% HP
-            var self = new ScoredAbilityCandidate { Ability = new AbilitySnapshot { IsSelfDamage = true } };
+            var self = new ScoredAbilityCandidate { Ability = new AbilitySnapshot { IsSelfDamage = true, SelfDamageCost = 5 } };
             var det = new ScoredAbilityCandidate { Ability = new AbilitySnapshot { IsDotDetonator = true }, Target = UnitBuilder.CreateEnemy("e", "E") };
             DlcHandlersEngine.ApplyBladedancerExecutioner(k, new List<ScoredAbilityCandidate> { self, det }, new CoreSettings());
             Assert.False(self.IsBlocked);
