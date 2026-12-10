@@ -73,6 +73,10 @@
       <HintPath>$(RTManagedDir)/Kingmaker.UnitLogic.Enums.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="StateHasher">
+      <HintPath>$(RTManagedDir)/StateHasher.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Owlcat.Runtime.Core">
       <HintPath>$(RTManagedDir)/Owlcat.Runtime.Core.dll</HintPath>
       <Private>false</Private>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using FollowerAI.Concurrency;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Items;
@@ -111,9 +112,18 @@ namespace FollowerAI.Spatial
                 foreach (KeyValuePair<CustomGridNodeBase, (Vector3 pos, float mp)> kvp in candidateNodes)
                 {
                     CustomGridNodeBase node = kvp.Key;
+                    if (kvp.Value.mp > 0.01f && WaveReservationLedger.IsTileReserved(node))
+                    {
+                        continue; // Already claimed by another ally in the active concurrent wave
+                    }
+
                     var score = new TileScore(node, kvp.Value.pos, kvp.Value.mp);
 
                     score.HazardPenalty = EvaluateHazardPenalty(node, hazards);
+                    if (WaveReservationLedger.IsHotFiringLane(node))
+                    {
+                        score.HazardPenalty -= 90f; // Avoid sprinting into live allied gunfire
+                    }
                     score.CoverScore = EvaluateCoverScore(unit, node, enemies, isMeleeRole);
                     score.AoOScore = EvaluateAoOScore(unit, node, enemies, isMeleeRole);
                     score.RangeAndLosScore = EvaluateRangeAndLosScore(unit, node, enemies, rangeBand);

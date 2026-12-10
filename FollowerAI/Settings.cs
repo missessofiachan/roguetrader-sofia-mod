@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Xml.Serialization;
 using FollowerAI.Brain;
+using FollowerAI.Concurrency;
 using FollowerAI.Core;
 using FollowerAI.SpaceCombat;
 using UnityModManagerNet;
@@ -58,6 +59,13 @@ namespace FollowerAI
         public int SpaceRepairThresholdPercent = 65;
         public float SpaceTurnWatchdogSeconds = 10.0f;
         public int MaxSpaceActionsPerTurn = 15;
+
+        // Concurrent Wave Execution (Phase 8)
+        public WaveMode ActiveWaveMode = WaveMode.Off;
+        public float WaveWatchdogSeconds = 14.0f;
+        public int WaveStaggerMinMs = 150;
+        public int WaveStaggerMaxMs = 350;
+        public bool SuppressWaveCameraSnap = true;
 
         [XmlArray("PerUnitOverrides")]
         [XmlArrayItem("Unit")]
@@ -225,6 +233,11 @@ namespace FollowerAI
             SpaceRepairThresholdPercent = 65;
             SpaceTurnWatchdogSeconds = 10.0f;
             MaxSpaceActionsPerTurn = 15;
+            ActiveWaveMode = WaveMode.Off;
+            WaveWatchdogSeconds = 14.0f;
+            WaveStaggerMinMs = 150;
+            WaveStaggerMaxMs = 350;
+            SuppressWaveCameraSnap = true;
             PerUnitOverrides.Clear();
         }
 

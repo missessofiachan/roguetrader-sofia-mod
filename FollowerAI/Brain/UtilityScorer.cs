@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using FollowerAI.Concurrency;
 using FollowerAI.Core;
 using FollowerAI.Items;
 using FollowerAI.Spatial;
@@ -70,7 +71,7 @@ namespace FollowerAI.Brain
                 }
 
                 float hpPct = GetHpPercent(ally);
-                if (hpPct < threshold && hpPct < lowestHpPct)
+                if (hpPct < threshold && hpPct < lowestHpPct && !WaveReservationLedger.IsSupportLocked(ally, "Heal"))
                 {
                     lowestHpPct = hpPct;
                     urgentTarget = ally;
@@ -363,6 +364,11 @@ namespace FollowerAI.Brain
                 for (int e = 0; e < enemies.Count; e++)
                 {
                     BaseUnitEntity enemy = enemies[e];
+                    if (WaveOrchestrator.IsWaveActive && WaveReservationLedger.GetEffectiveHp(enemy) <= 0)
+                    {
+                        continue; // Overkill prevention: already marked dead by in-flight wave attacks
+                    }
+
                     var target = new TargetWrapper(enemy);
 
                     if (!data.CanTarget(target))

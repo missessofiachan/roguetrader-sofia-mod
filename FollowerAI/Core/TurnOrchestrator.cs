@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using FollowerAI.Brain;
+using FollowerAI.Concurrency;
 using FollowerAI.Handlers;
 using FollowerAI.SpaceCombat;
 using FollowerAI.Spatial;
@@ -316,7 +317,7 @@ namespace FollowerAI.Core
             {
                 SpaceCombatOrchestrator.Tick(__instance);
             }
-            else
+            else if (!WaveOrchestrator.TryTickWave(__instance))
             {
                 TurnOrchestrator.Tick(__instance);
             }
