@@ -56,6 +56,22 @@ namespace SofiasAISuite.UI
                 }
 
                 GUILayout.Space(8f);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Reset Current Tab to Defaults", GUILayout.Width(210f)))
+                {
+                    ResetTabToDefaults(_selectedTab, s);
+                    Main.SyncSuiteToRuntimeSettings();
+                    SettingsStore.Save(modEntry, s);
+                }
+                if (GUILayout.Button("Reset All Settings to Defaults", GUILayout.Width(220f)))
+                {
+                    Main.SuiteSettings = SuiteSettings.CreateDefault();
+                    Main.SyncSuiteToRuntimeSettings();
+                    SettingsStore.Save(modEntry, Main.SuiteSettings);
+                    Main.Log("All settings reset to Default QoL.");
+                }
+                GUILayout.EndHorizontal();
+
                 Main.SyncSuiteToRuntimeSettings();
                 GUILayout.EndVertical();
             }
@@ -251,6 +267,22 @@ namespace SofiasAISuite.UI
             GUILayout.BeginVertical("box");
             GUILayout.Label(LiveSmokeTestRunner.LastReport);
             GUILayout.EndVertical();
+        }
+
+        private static void ResetTabToDefaults(int tab, SuiteSettings s)
+        {
+            switch (tab)
+            {
+                case 0: s.General = new GeneralSettings(); break;
+                case 1: s.Exploration = new ExplorationSettings(); break;
+                case 2: s.CombatGlobal = new CombatGlobalSettings(); break;
+                case 3: s.Dlc = new DlcSettings(); break;
+                case 4: s.HudAndPacing = new HudAndPacingSettings(); break;
+                case 5: s.SpaceCombat = new SpaceCombatSettings(); break;
+                case 6: s.WaveConcurrency = new WaveConcurrencySettings(); break;
+                case 7: s.Diagnostics = new DiagnosticsSettings(); break;
+            }
+            Main.Log($"Reset tab {TabNames[tab]} to defaults.");
         }
 
         private static void DumpPartyDiagnostics()
